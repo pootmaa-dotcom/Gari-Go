@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gari Go | جاري جو — المنشأة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { cairo: ['Cairo', 'sans-serif'] },
+          colors: {
+            brand: {
+              dark: '#0A1628',
+              navy: '#112240',
+              gold: '#F59E0B',
+              goldLight: '#FBBF24',
+              teal: '#0D9488',
+              cream: '#FFFBEB',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Cairo', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .hero-gradient {
+      background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.22), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(13, 148, 136, 0.22), transparent 45%),
+                  linear-gradient(135deg, #0A1628 0%, #112240 60%, #0f2942 100%);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400 selection:text-slate-950 min-h-screen flex flex-col">
+
+  <header class="sticky top-0 z-40 bg-brand-dark/95 text-white border-b border-white/10 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-3 shrink-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-black flex items-center justify-center text-lg shadow-lg shadow-amber-500/20">
+          GG
+        </div>
+        <div class="leading-tight">
+          <div class="font-black text-base sm:text-lg tracking-tight text-white">Gari Go</div>
+          <div class="text-[11px] text-amber-300 font-semibold">جاري جو — المنشأة</div>
+        </div>
+      </a>
+      <div class="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
+        <a href="#stores-section" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition">المحلات</a>
+        <a href="#order-section" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition">اطلب الآن</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1">
+    <section class="hero-gradient text-white py-12 sm:py-16 border-b border-white/10">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-7 text-center lg:text-right space-y-4">
+          <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-amber-500/15 text-amber-300 border border-amber-400/30">
+            <span>🚀</span> خدمة توصيل سريعة داخل المنشأة والقرى والنجوع
+          </span>
+          <h1 class="text-3xl sm:text-5xl font-black leading-tight">
+            توصيل أي طلب من <span class="text-amber-400">محلات المنشأة</span> لحد باب بيتك
+          </h1>
+          <p class="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl mx-auto lg:mx-0">
+            تصفّح المحلات والمنتجات المتاحة، اختر اللي يناسبك أو اكتب طلبك الحر، وحدد طريقة الدفع (كاش، محفظة إلكترونية، أو إنستاباي) ليصلك مندوبنا في أسرع وقت.
+          </p>
+          <div class="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
+            <a href="#stores-section" class="px-6 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm sm:text-base transition shadow-lg shadow-amber-500/25">
+              تصفّح المحلات والمنتجات
+            </a>
+            <a href="#order-section" class="px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm sm:text-base border border-white/15 transition">
+              تجهيز طلب سريع
+            </a>
+          </div>
+        </div>
+        <div class="lg:col-span-5">
+          <div class="rounded-3xl bg-white/10 border border-white/15 p-6 backdrop-blur-md space-y-4">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+              <span class="font-extrabold text-amber-300">مميزات التوصيل معنا</span>
+              <span class="text-xs bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full font-bold">متاح يومياً</span>
+            </div>
+            <ul class="space-y-3 text-sm text-slate-200">
+              <li class="flex items-start gap-2.5"><span class="text-amber-400 font-black">✓</span><span>تغطية شاملة لمدينة المنشأة ومعظم القرى والنجوع المجاورة.</span></li>
+              <li class="flex items-start gap-2.5"><span class="text-amber-400 font-black">✓</span><span>إمكانية اختيار منتج من منيو المحلات أو كتابة طلب مخصص بحرية.</span></li>
+              <li class="flex items-start gap-2.5"><span class="text-amber-400 font-black">✓</span><span>دفع مرن: كاش عند الاستلام، محفظة إلكترونية، أو إنستاباي.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="stores-section" class="py-14 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div>
+          <span class="text-xs font-extrabold uppercase tracking-wider text-teal-700 bg-teal-50 px-3 py-1 rounded-full">دليل المحلات والمنيو</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-2">المحلات والمنتجات المتاحة</h2>
+          <p class="text-slate-600 text-sm sm:text-base mt-1">اضغط على أي محل لعرض منتجاته، ثم اختر المنتج لإضافته مباشرة إلى سلة ونموذج الطلب.</p>
+        </div>
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <input type="search" id="customer-search-input" oninput="renderStoresGrid()" placeholder="ابحث باسم محل أو منتج..." class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          <div class="flex flex-wrap items-center gap-2" id="category-filters">
+            <button type="button" data-cat="الكل" onclick="filterStores('الكل')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white cursor-pointer">الكل</button>
+            <button type="button" data-cat="مطاعم" onclick="filterStores('مطاعم')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200 hover:border-amber-400 cursor-pointer">مطاعم</button>
+            <button type="button" data-cat="سوبر ماركت" onclick="filterStores('سوبر ماركت')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200 hover:border-amber-400 cursor-pointer">سوبر ماركت</button>
+            <button type="button" data-cat="صيدليات" onclick="filterStores('صيدليات')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200 hover:border-amber-400 cursor-pointer">صيدليات</button>
+            <button type="button" data-cat="أخرى" onclick="filterStores('أخرى')" class="cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200 hover:border-amber-400 cursor-pointer">أخرى</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="stores-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+      <div id="selected-store-products-box" class="hidden mt-10 rounded-3xl bg-white border border-slate-200 shadow-sm p-6 sm:p-8">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5 mb-6">
+          <div class="flex items-center gap-4">
+            <img id="active-store-img" src="" alt="" class="w-16 h-16 rounded-2xl object-cover border border-slate-200 bg-slate-100" />
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 id="active-store-name" class="text-xl sm:text-2xl font-black text-slate-900"></h3>
+                <span id="active-store-cat" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800"></span>
+              </div>
+              <p id="active-store-area" class="text-sm text-slate-500 mt-0.5"></p>
+            </div>
+          </div>
+          <button type="button" onclick="closeStoreProducts()" class="self-start sm:self-center px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">إغلاق قائمة المنتجات ✕</button>
+        </div>
+        <div id="store-products-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      </div>
+    </section>
+
+    <section id="order-section" class="py-14 sm:py-16 bg-white border-y border-slate-200">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-8">
+          <span class="text-xs font-extrabold bg-amber-100 text-amber-800 px-3 py-1 rounded-full">طلب التوصيل</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-2">جهّز طلبك وأرسله فوراً</h2>
+          <p class="text-slate-600 text-sm sm:text-base mt-1">اكتب تفاصيل طلبك أو اختر من المنتجات، ثم اختر طريقة الدفع واضغط على <strong>إرسال طلبك</strong>.</p>
+        </div>
+
+        <form id="order-form" onsubmit="handleOrderSubmit(event)" class="rounded-3xl bg-slate-50 border border-slate-200 p-6 sm:p-8 space-y-5 shadow-sm">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-bold text-slate-800 mb-1.5">الاسم بالكامل *</label>
+              <input type="text" id="customer-name" required placeholder="مثال: محمود أحمد" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold text-slate-800 mb-1.5">رقم الموبايل / واتساب *</label>
+              <input type="tel" id="customer-phone" required placeholder="01xxxxxxxxx" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-bold text-slate-800 mb-1.5">المنطقة / القرية / النجع *</label>
+              <input type="text" id="customer-area" required placeholder="مثال: المنشأة - أولاد سلامة - العيسوية..." class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold text-slate-800 mb-1.5">العنوان التفصيلي / علامة مميزة *</label>
+              <input type="text" id="customer-address" required placeholder="الشارع، بجوار المسجد أو المدرسة..." class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-bold text-slate-800 mb-1.5">تفاصيل الطلب (المحل والمنتجات المطلوبة)</label>
+            <div id="customer-cart-box" class="mb-3 rounded-2xl bg-white border border-amber-200 p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs sm:text-sm font-black text-slate-900">🛒 سلة المنتجات المختارة</span>
+                <span id="customer-cart-total" class="text-xs sm:text-sm font-black text-teal-700 bg-teal-50 px-3 py-1 rounded-full">الإجمالي: 0 ج.م</span>
+              </div>
+              <div id="customer-cart-items" class="text-xs text-slate-500">لم تقم بإضافة منتجات من القوائم بعد (يمكنك الإضافة من المحلات أو كتابة طلبك الحر بالأسفل).</div>
+            </div>
+            <textarea id="order-details" rows="4" placeholder="اكتب هنا المنتجات أو الطلبات المطلوبة والكميات..." class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+          </div>
+
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div class="font-extrabold text-sm sm:text-base text-slate-900">طريقة الدفع المفضلة *</div>
+            <div class="grid sm:grid-cols-3 gap-3">
+              <label class="flex items-center gap-2.5 p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 cursor-pointer bg-slate-50 has-[:checked]:bg-amber-50 has-[:checked]:border-amber-500 transition">
+                <input type="radio" name="paymentMethod" value="كاش عند الاستلام" checked onchange="togglePaymentBox()" class="accent-amber-600 w-4 h-4" />
+                <span class="text-xs sm:text-sm font-extrabold text-slate-800">💵 كاش عند الاستلام</span>
+              </label>
+              <label class="flex items-center gap-2.5 p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 cursor-pointer bg-slate-50 has-[:checked]:bg-amber-50 has-[:checked]:border-amber-500 transition">
+                <input type="radio" name="paymentMethod" value="محفظة إلكترونية" onchange="togglePaymentBox()" class="accent-amber-600 w-4 h-4" />
+                <span class="text-xs sm:text-sm font-extrabold text-slate-800">📱 محفظة إلكترونية</span>
+              </label>
+              <label class="flex items-center gap-2.5 p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 cursor-pointer bg-slate-50 has-[:checked]:bg-amber-50 has-[:checked]:border-amber-500 transition">
+                <input type="radio" name="paymentMethod" value="إنستاباي (InstaPay)" onchange="togglePaymentBox()" class="accent-amber-600 w-4 h-4" />
+                <span class="text-xs sm:text-sm font-extrabold text-slate-800">⚡ إنستاباي (InstaPay)</span>
+              </label>
+            </div>
+
+            <div id="wallet-payment-box" class="hidden rounded-2xl bg-amber-50/80 border border-amber-300 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-bold text-amber-900">رقم المحفظة الإلكترونية للتحويل:</div>
+                  <div id="wallet-number-text" class="text-lg font-black text-slate-900 tracking-wider select-all"></div>
+                </div>
+                <button type="button" onclick="copyTextValue(config.wallet, 'تم نسخ رقم المحفظة بنجاح')" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer">نسخ الرقم</button>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">آخر 4 أرقام من الرقم المحوّل أو ملاحظة التحويل (اختياري)</label>
+                <input type="text" id="wallet-ref" placeholder="مثال: تم التحويل من 1234 أو سأحوّل الآن" class="w-full rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+
+            <div id="instapay-payment-box" class="hidden rounded-2xl bg-teal-50/80 border border-teal-300 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-bold text-teal-900">رقم / حساب إنستاباي (InstaPay) للتحويل:</div>
+                  <div id="instapay-number-text" class="text-lg font-black text-slate-900 tracking-wider select-all"></div>
+                </div>
+                <button type="button" onclick="copyTextValue(config.instapay, 'تم نسخ رقم إنستاباي بنجاح')" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-black cursor-pointer">نسخ الرقم</button>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">اسم الحساب أو آخر أرقام المحوّل أو ملاحظة التحويل (اختياري)</label>
+                <input type="text" id="instapay-ref" placeholder="مثال: تم التحويل عبر إنستاباي" class="w-full rounded-xl border border-teal-200 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" id="order-submit-btn" class="w-full py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base sm:text-lg shadow-lg shadow-amber-500/20 transition cursor-pointer">
+            إرسال طلبك
+          </button>
+
+          <div id="order-confirmation" class="hidden rounded-2xl bg-emerald-50 border border-emerald-300 p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-black text-emerald-900 text-base">✅ تم استلام طلبك بنجاح</span>
+              <button type="button" onclick="copyOrderSummary()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">نسخ ملخص الطلب</button>
+            </div>
+            <pre id="order-summary-text" class="whitespace-pre-wrap text-xs sm:text-sm text-slate-800 bg-white rounded-xl p-3.5 border border-emerald-200 font-cairo"></pre>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="areas-section" class="py-14 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto mb-8">
+        <span class="text-xs font-extrabold bg-slate-200 text-slate-800 px-3 py-1 rounded-full">نطاق التغطية</span>
+        <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-2">نصل إلى المنشأة والقرى والنجوع</h2>
+        <p class="text-slate-600 text-sm sm:text-base mt-1">اختر منطقتك لتعبئتها تلقائياً في نموذج الطلب.</p>
+      </div>
+      <div id="areas-chips" class="flex flex-wrap justify-center gap-2.5"></div>
+    </section>
+
+    <section id="partner-section" class="py-14 sm:py-16 bg-slate-900 text-white">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-8">
+          <span class="text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/30 px-3 py-1 rounded-full">شراكة المحلات</span>
+          <h2 class="text-2xl sm:text-3xl font-black mt-2">سجّل محلك كشريك نجاح</h2>
+          <p class="text-slate-300 text-sm sm:text-base mt-1">لو عندك مطعم، صيدلية، سوبر ماركت، أو أي نشاط في المنشأة، انضم لشبكة التوصيل وزوّد مبيعاتك.</p>
+        </div>
+        <form id="merchant-form" onsubmit="handleMerchantSubmit(event)" class="rounded-3xl bg-white/5 border border-white/10 p-6 sm:p-8 space-y-4">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-bold text-slate-200 mb-1.5">اسم المحل أو النشاط *</label>
+              <input type="text" id="merchant-shop-name" required placeholder="مثال: مطعم البركة" class="w-full rounded-xl border border-white/15 bg-slate-800 text-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold text-slate-200 mb-1.5">اسم المسؤول ورقم التواصل *</label>
+              <input type="text" id="merchant-contact" required placeholder="مثال: أ/ حسن - 010xxxxxxxx" class="w-full rounded-xl border border-white/15 bg-slate-800 text-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-bold text-slate-200 mb-1.5">نوع النشاط *</label>
+              <select id="merchant-category" class="w-full rounded-xl border border-white/15 bg-slate-800 text-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                <option value="مطاعم">مطاعم</option>
+                <option value="سوبر ماركت">سوبر ماركت</option>
+                <option value="صيدليات">صيدليات</option>
+                <option value="أخرى">أخرى</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-bold text-slate-200 mb-1.5">موقع المحل في المنشأة *</label>
+              <input type="text" id="merchant-location" required placeholder="مثال: شارع بورسعيد - المنشأة" class="w-full rounded-xl border border-white/15 bg-slate-800 text-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-slate-200 mb-1.5">نبذة عن المنتجات أو ملاحظات</label>
+            <textarea id="merchant-notes" rows="3" placeholder="اكتب أبرز المنتجات أو مواعيد العمل..." class="w-full rounded-xl border border-white/15 bg-slate-800 text-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base transition cursor-pointer">إرسال طلب الشراكة</button>
+          <div id="merchant-confirmation" class="hidden rounded-2xl bg-emerald-500/15 border border-emerald-400/40 p-4 text-sm text-emerald-200 font-bold">✅ تم إرسال طلب شراكة المحل بنجاح! سنتواصل معك في أقرب وقت.</div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-banner" class="hidden fixed bottom-5 left-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-amber-400/40 text-xs sm:text-sm font-bold"></div>
+  <footer class="mt-auto py-8 text-center text-xs text-slate-500">Gari Go — جاري جو (المنشأة) © <span id="year-span"></span></footer>
+<script>
+const DEFAULT_STORE_IMG = 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22400%22%20height%3D%22240%22%20viewBox%3D%220%200%20400%20240%22%3E%3Crect%20width%3D%22400%22%20height%3D%22240%22%20fill%3D%22%23112240%22%2F%3E%3Ccircle%20cx%3D%22200%22%20cy%3D%22105%22%20r%3D%2244%22%20fill%3D%22%23F59E0B%22%20opacity%3D%220.2%22%2F%3E%3Ctext%20x%3D%22200%22%20y%3D%22116%22%20text-anchor%3D%22middle%22%20fill%3D%22%23FBBF24%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2230%22%20font-weight%3D%22bold%22%3EGG%3C%2Ftext%3E%3Ctext%20x%3D%22200%22%20y%3D%22172%22%20text-anchor%3D%22middle%22%20fill%3D%22%23E2E8F0%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2218%22%3EGari%20Go%20Store%3C%2Ftext%3E%3C%2Fsvg%3E';
+const DEFAULT_PRODUCT_IMG = 'data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22400%22%20height%3D%22240%22%20viewBox%3D%220%200%20400%20240%22%3E%3Crect%20width%3D%22400%22%20height%3D%22240%22%20fill%3D%22%23f1f5f9%22%2F%3E%3Crect%20x%3D%22130%22%20y%3D%2255%22%20width%3D%22140%22%20height%3D%2295%22%20rx%3D%2216%22%20fill%3D%22%230D9488%22%20opacity%3D%220.15%22%2F%3E%3Ctext%20x%3D%22200%22%20y%3D%22112%22%20text-anchor%3D%22middle%22%20fill%3D%22%230F766E%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2224%22%20font-weight%3D%22bold%22%3E%D9%85%D9%86%D8%AA%D8%AC%3C%2Ftext%3E%3Ctext%20x%3D%22200%22%20y%3D%22182%22%20text-anchor%3D%22middle%22%20fill%3D%22%23475569%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2215%22%3EGari%20Go%3C%2Ftext%3E%3C%2Fsvg%3E';
+const $ = (id) => document.getElementById(id);
+const tok = (role) => sessionStorage.getItem('tok_' + role);
+function showToast(message) {
+  const el = $('toast-banner'); el.textContent = message; el.classList.remove('hidden');
+  clearTimeout(window.__t); window.__t = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+function escapeHtml(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+const escapeAttr = escapeHtml;
+const fmtDate = (iso) => { try { return new Date(iso).toLocaleString('ar-EG'); } catch { return iso; } };
+const img = (v, d) => escapeAttr(v || d);
+function readImageInput(fileId, urlId) {
+  return new Promise((resolve) => {
+    const file = $(fileId)?.files?.[0], url = $(urlId)?.value.trim();
+    if (file) {
+      if (file.size > 250000) { showToast('الصورة كبيرة، اختر صورة أقل من 250 كيلوبايت'); return resolve(''); }
+      const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => resolve(''); r.readAsDataURL(file);
+    } else resolve(url || '');
+  });
+}
+
+async function api(method, url, body, role) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (role && tok(role)) headers.Authorization = 'Bearer ' + tok(role);
+  let r;
+  try { r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { throw new Error('تعذر الاتصال بالخادم'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && role && tok(role)) { sessionStorage.removeItem('tok_' + role); ; }
+  if (!r.ok) throw new Error(j.error || 'حدث خطأ');
+  return j;
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { showToast(e.message); } };
+
+const DELIVERY_AREAS = ['مدينة المنشأة','أولاد سلامة','العيسوية','الرويهب','الدويرات','البواريك','الخنانسة','الحريزات الغربية','الحريزات الشرقية','كوم بدار','الزوك الغربية','الزوك الشرقية','بني حميل','نجع حمد','نجع الشيخ إمبابي'];
+let appData = { stores: [], products: [] };
+let config = { wallet: '', instapay: '' };
+let currentCategory = 'الكل', selectedStoreId = null, lastOrderSummary = '', customerCart = [];
+
+async function loadPublic() {
+  try { const d = await api('GET', '/api/public'); appData = { stores: d.stores, products: d.products }; config = d.config; } catch (e) { showToast(e.message); }
+  $('wallet-number-text').textContent = config.wallet; $('instapay-number-text').textContent = config.instapay;
+  renderStoresGrid();
+  if (selectedStoreId) openStoreProducts(selectedStoreId, true);
+}
+function filterStores(category) {
+  currentCategory = category;
+  document.querySelectorAll('.cat-btn').forEach((btn) => {
+    btn.className = btn.dataset.cat === category
+      ? 'cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white cursor-pointer'
+      : 'cat-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-700 border border-slate-200 hover:border-amber-400 cursor-pointer';
+  });
+  renderStoresGrid();
+}
+function renderStoresGrid() {
+  const grid = $('stores-grid');
+  const q = ($('customer-search-input')?.value || '').trim().toLowerCase();
+  const list = appData.stores.filter((s) => {
+    if (currentCategory !== 'الكل' && s.category !== currentCategory) return false;
+    if (!q) return true;
+    return (s.name || '').toLowerCase().includes(q) || (s.area || '').toLowerCase().includes(q) ||
+      appData.products.some((p) => p.storeId === s.id && (p.name || '').toLowerCase().includes(q));
+  });
+  if (!list.length) { grid.innerHTML = '<div class="col-span-full rounded-2xl bg-white border border-slate-200 p-8 text-center text-slate-500">لا توجد محلات مطابقة للبحث أو التصنيف حالياً.</div>'; return; }
+  grid.innerHTML = list.map((s) => {
+    const n = appData.products.filter((p) => p.storeId === s.id).length;
+    return `<div class="rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col">
+      <img src="${img(s.image, DEFAULT_STORE_IMG)}" alt="${escapeAttr(s.name)}" class="w-full h-44 object-cover bg-slate-100" />
+      <div class="p-5 flex-1 flex flex-col justify-between space-y-4"><div>
+        <div class="flex items-center justify-between gap-2 mb-2"><span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">${escapeHtml(s.category)}</span><span class="text-xs font-bold text-slate-500">${n} منتج</span></div>
+        <h3 class="text-lg font-black text-slate-900">${escapeHtml(s.name)}</h3><p class="text-xs text-slate-500 mt-1">📍 ${escapeHtml(s.area)}</p></div>
+        <button type="button" onclick="openStoreProducts('${escapeAttr(s.id)}')" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold transition cursor-pointer">عرض المنتجات</button>
+      </div></div>`;
+  }).join('');
+}
+function openStoreProducts(id, quiet) {
+  const s = appData.stores.find((x) => x.id === id); if (!s) { closeStoreProducts(); return; }
+  selectedStoreId = id;
+  $('active-store-img').src = s.image || DEFAULT_STORE_IMG; $('active-store-name').textContent = s.name;
+  $('active-store-cat').textContent = s.category; $('active-store-area').textContent = '📍 ' + s.area;
+  const ps = appData.products.filter((p) => p.storeId === id);
+  $('store-products-grid').innerHTML = ps.length ? ps.map((p) => `<div class="rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden flex flex-col">
+    <img src="${img(p.image, DEFAULT_PRODUCT_IMG)}" alt="${escapeAttr(p.name)}" class="w-full h-36 object-cover bg-white" />
+    <div class="p-4 flex-1 flex flex-col justify-between space-y-3"><div><h4 class="font-extrabold text-slate-900 text-sm sm:text-base">${escapeHtml(p.name)}</h4><div class="text-teal-700 font-black text-base mt-1">${Number(p.price)} ج.م</div></div>
+    <button type="button" onclick="addProductToOrder('${escapeAttr(p.id)}')" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-black cursor-pointer">+ أضف إلى الطلب</button></div></div>`).join('')
+    : '<div class="col-span-full rounded-2xl bg-slate-50 border border-slate-200 p-6 text-center text-sm text-slate-500">لا توجد منتجات مضافة لهذا المحل حالياً. اكتب طلبك مباشرة في نموذج الطلب.</div>';
+  $('selected-store-products-box').classList.remove('hidden');
+  if (!quiet) $('selected-store-products-box').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function closeStoreProducts() { selectedStoreId = null; $('selected-store-products-box').classList.add('hidden'); }
+function addProductToOrder(productId) {
+  const p = appData.products.find((x) => x.id === productId); if (!p) return;
+  const s = appData.stores.find((x) => x.id === p.storeId);
+  const ex = customerCart.find((i) => i.productId === productId);
+  if (ex) ex.qty += 1; else customerCart.push({ productId, name: p.name, storeName: s ? s.name : '', price: Number(p.price), qty: 1 });
+  renderCustomerCart(); $('order-section').scrollIntoView({ behavior: 'smooth' }); showToast('تمت إضافة المنتج إلى سلة الطلب');
+}
+function renderCustomerCart() {
+  const el = $('customer-cart-items'), tot = $('customer-cart-total');
+  if (!customerCart.length) { el.innerHTML = 'لم تقم بإضافة منتجات من القوائم بعد (يمكنك الإضافة من المحلات أو كتابة طلبك الحر بالأسفل).'; tot.textContent = 'الإجمالي: 0 ج.م'; return; }
+  let total = 0;
+  el.innerHTML = customerCart.map((i, idx) => { const lt = i.price * i.qty; total += lt;
+    return `<div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 last:border-b-0 text-slate-800"><div class="font-bold">${escapeHtml(i.name)} <span class="text-[11px] text-slate-500">(${escapeHtml(i.storeName)})</span></div>
+    <div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="changeCartQty(${idx},-1)" class="w-6 h-6 rounded-lg bg-slate-200 hover:bg-slate-300 font-black text-xs cursor-pointer">-</button><span class="font-black px-1">${i.qty}</span><button type="button" onclick="changeCartQty(${idx},1)" class="w-6 h-6 rounded-lg bg-slate-200 hover:bg-slate-300 font-black text-xs cursor-pointer">+</button>
+    <span class="font-extrabold text-teal-700 mr-1">${lt} ج.م</span><button type="button" onclick="removeCartItem(${idx})" class="text-red-600 hover:text-red-800 font-bold text-xs px-1 cursor-pointer">✕</button></div></div>`; }).join('');
+  tot.textContent = `الإجمالي: ${total} ج.م`;
+}
+function changeCartQty(i, d) { if (!customerCart[i]) return; customerCart[i].qty += d; if (customerCart[i].qty <= 0) customerCart.splice(i, 1); renderCustomerCart(); }
+function removeCartItem(i) { customerCart.splice(i, 1); renderCustomerCart(); }
+function renderAreasChips() {
+  $('areas-chips').innerHTML = DELIVERY_AREAS.map((a) => `<button type="button" onclick="selectArea('${escapeAttr(a)}')" class="px-4 py-2 rounded-full bg-white hover:bg-amber-50 text-slate-800 hover:text-amber-900 border border-slate-200 hover:border-amber-400 text-sm font-bold cursor-pointer transition">${escapeHtml(a)}</button>`).join('');
+}
+function selectArea(a) { $('customer-area').value = a; $('order-section').scrollIntoView({ behavior: 'smooth' }); showToast('تم اختيار المنطقة: ' + a); }
+function togglePaymentBox() {
+  const v = document.querySelector('input[name="paymentMethod"]:checked')?.value;
+  $('wallet-payment-box').classList.toggle('hidden', v !== 'محفظة إلكترونية');
+  $('instapay-payment-box').classList.toggle('hidden', v !== 'إنستاباي (InstaPay)');
+}
+function copyTextValue(text, msg) { navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => showToast('الرقم: ' + text)); }
+function copyOrderSummary() { if (lastOrderSummary) copyTextValue(lastOrderSummary, 'تم نسخ ملخص الطلب'); }
+
+const handleOrderSubmit = async (event) => {
+  event.preventDefault();
+  const btn = $('order-submit-btn'); btn.disabled = true; btn.textContent = 'جاري إرسال طلبك...';
+  try {
+    const pay = document.querySelector('input[name="paymentMethod"]:checked')?.value || 'كاش عند الاستلام';
+    const ref = pay === 'محفظة إلكترونية' ? $('wallet-ref').value : pay.startsWith('إنستا') ? $('instapay-ref').value : '';
+    const typed = $('order-details').value.trim();
+    const r = await api('POST', '/api/orders', {
+      name: $('customer-name').value, phone: $('customer-phone').value, area: $('customer-area').value, address: $('customer-address').value,
+      details: typed, payment: pay, paymentRef: ref, items: customerCart.map((i) => ({ productId: i.productId, qty: i.qty }))
+    });
+    lastOrderSummary = r.summary;
+    $('order-summary-text').textContent = r.summary;
+    $('order-confirmation').classList.remove('hidden');
+    $('order-confirmation').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    customerCart = []; renderCustomerCart(); $('order-form').reset(); togglePaymentBox();
+  } catch (e) { showToast(e.message); }
+  btn.disabled = false; btn.textContent = 'إرسال طلبك';
+};
+const handleMerchantSubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await api('POST', '/api/partner', { shopName: $('merchant-shop-name').value, contact: $('merchant-contact').value, category: $('merchant-category').value, location: $('merchant-location').value, notes: $('merchant-notes').value });
+    $('merchant-confirmation').classList.remove('hidden'); event.target.reset();
+  } catch (e) { showToast(e.message); }
+};
+
+$('year-span').textContent = new Date().getFullYear();
+renderAreasChips(); renderCustomerCart(); togglePaymentBox(); loadPublic();
+</script></body></html>
