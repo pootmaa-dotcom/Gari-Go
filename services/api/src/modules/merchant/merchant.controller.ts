@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { CurrentMerchant, type MerchantContext } from "../../common/merchant.decorator";
-import { CurrentUser, Roles, type AuthUser } from "../../common/context";
+import { CurrentUser, Public, Roles, type AuthUser } from "../../common/context";
 import { MerchantContextGuard, RolesGuard } from "../../common/guards";
 import { requireInt } from "../../common/validation";
 import { FinanceService } from "../finance/finance.service";
@@ -128,5 +128,22 @@ export class MerchantController {
       throw new Error("invalid period");
     }
     return { start, end };
+  }
+}
+
+/** Registration: what each seller type needs, and the application itself. */
+@Controller("merchant")
+export class MerchantApplyController {
+  constructor(private readonly merchants: MerchantService) {}
+
+  @Public()
+  @Get("requirements")
+  requirements() {
+    return this.merchants.requirements();
+  }
+
+  @Post("apply")
+  apply(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    return this.merchants.apply(user.userId, body);
   }
 }

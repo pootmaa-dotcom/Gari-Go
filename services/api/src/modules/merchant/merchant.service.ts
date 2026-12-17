@@ -10,6 +10,102 @@ import { requireEnum, requireInt, requireMinor, requireString } from "../../comm
 export class MerchantService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * What a seller of each type has to hand over. Data, not code: the owner
+   * edits these rows from the console and the registration screen follows.
+   */
+  async requirements() {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.sellerVerificationRequirement.findMany({
+        where: { isActive: true },
+        orderBy: [{ sellerType: "asc" }, { sortOrder: "asc" }],
+      }),
+    );
+    const byType = (type: string) =>
+      rows
+        .filter((row) => row.sellerType === type)
+        .map((row) => ({ field: row.field, labelAr: row.labelAr, isRequired: row.isRequired }));
+    return {
+      BUSINESS: byType("BUSINESS"),
+      INDIVIDUAL: byType("INDIVIDUAL"),
+    };
+  }
+
+  /**
+   * A seller applies: the merchant exists as a draft with the type they chose,
+   * and the documents they must provide are created as MISSING rows. Nothing is
+   * approved here, and nothing can be sold until review.
+   */
+  async apply(userId: string, input: Record<string, unknown>) {
+    const sellerType = requireEnum(input.sellerType, "sellerType", ["BUSINESS", "INDIVIDUAL"] as const);
+    const nameAr = requireString(input.nameAr, "nameAr", { max: 120 });
+    const phone = requireString(input.phone, "phone", { max: 20 });
+    // The public location list exposes the governorate code (1..27), not an
+    // internal id, so that is what a registration form can send.
+    const governorateCode = requireInt(input.governorateCode, "governorateCode", { min: 1, max: 27 });
+    const governorate = await this.prisma.runAsPlatform((tx) =>
+      tx.governorate.findUnique({ where: { code: governorateCode }, select: { id: true } }),
+    );
+    if (!governorate) throw new BadRequestException("governorate not found");
+    const governorateId = governorate.id;
+    const existing = await this.prisma.runAsPlatform((tx) =>
+      tx.merchantMember.findFirst({ where: { userId }, include: { merchant: true } }),
+    );
+    if (existing) throw new BadRequestException("this account already has a store application");
+
+    const requirements = await this.prisma.runAsPlatform((tx) =>
+      tx.sellerVerificationRequirement.findMany({
+        where: { isActive: true, sellerType },
+        orderBy: { sortOrder: "asc" },
+      }),
+    );
+
+    const slug = `${nameAr
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06FF]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "store"}-${randomUUID().slice(0, 6)}`;
+
+    const merchant = await this.prisma.runAsPlatform(async (tx) => {
+      const created = await tx.merchant.create({
+        data: {
+          slug,
+          legalName: nameAr,
+          nameEn: nameAr,
+          nameAr,
+          phone,
+          status: "DRAFT",
+          sellerType,
+          governorateId,
+          // no commission rate is copied onto the merchant: rates live in fee
+          // rules, and none exist until the owner enters one
+        },
+      });
+      await tx.merchantMember.create({ data: { merchantId: created.id, userId, role: "OWNER" } });
+      if (requirements.length > 0) {
+        await tx.sellerVerification.createMany({
+          data: requirements.map((requirement) => ({
+            merchantId: created.id,
+            field: requirement.field,
+            status: "MISSING" as const,
+          })),
+        });
+      }
+      return created;
+    });
+
+    return {
+      id: merchant.id,
+      status: merchant.status,
+      sellerType: merchant.sellerType,
+      requirements: requirements.map((requirement) => ({
+        field: requirement.field,
+        labelAr: requirement.labelAr,
+        isRequired: requirement.isRequired,
+      })),
+    };
+  }
+
   async profile(merchantId: string) {
     const merchant = await this.prisma.runAsMerchant(merchantId, (tx) =>
       tx.merchant.findFirst({

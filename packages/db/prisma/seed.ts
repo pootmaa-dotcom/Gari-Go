@@ -163,9 +163,11 @@ async function main() {
       adminUnitId: sohagMarkaz.id,
       commissionBps: 1000,
       products: [
-        { sku: "FR-001", nameEn: "Tomatoes 1kg", nameAr: "طماطم ١ كجم", price: 2500n, stock: 120 },
-        { sku: "FR-002", nameEn: "Potatoes 1kg", nameAr: "بطاطس ١ كجم", price: 1800n, stock: 200 },
-        { sku: "FR-003", nameEn: "Baladi Bread 5 pack", nameAr: "عيش بلدي ٥ أرغفة", price: 1000n, stock: 80 },
+        // Latin digits in names: Arabic-Indic digits in a product name read as
+        // "0" in the app font next to a quantity, which looks like a wrong number
+        { sku: "FR-001", nameEn: "Tomatoes 1kg", nameAr: "طماطم 1 كجم", price: 2500n, stock: 120 },
+        { sku: "FR-002", nameEn: "Potatoes 1kg", nameAr: "بطاطس 1 كجم", price: 1800n, stock: 200 },
+        { sku: "FR-003", nameEn: "Baladi Bread 5 pack", nameAr: "عيش بلدي 5 أرغفة", price: 1000n, stock: 80 },
       ],
     },
     {
@@ -178,8 +180,8 @@ async function main() {
       adminUnitId: manshaaMarkaz.id,
       commissionBps: 800,
       products: [
-        { sku: "PH-001", nameEn: "Paracetamol 500mg", nameAr: "باراسيتامول ٥٠٠ مجم", price: 1500n, stock: 300 },
-        { sku: "PH-002", nameEn: "Vitamin C 1000mg", nameAr: "فيتامين سي ١٠٠٠", price: 6500n, stock: 60 },
+        { sku: "PH-001", nameEn: "Paracetamol 500mg", nameAr: "باراسيتامول 500 مجم", price: 1500n, stock: 300 },
+        { sku: "PH-002", nameEn: "Vitamin C 1000mg", nameAr: "فيتامين سي 1000", price: 6500n, stock: 60 },
       ],
     },
   ];

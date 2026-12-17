@@ -630,6 +630,50 @@ async function main() {
     JSON.stringify(snapshot?.lines ?? null).slice(0, 200),
   );
 
+  console.log("\n14. seller registration: type first, requirements as data");
+  const requirements = await call("GET", "/merchant/requirements", { expectStatus: 200 });
+  check(
+    "a business seller is asked for its paperwork",
+    (requirements.body?.BUSINESS ?? []).length >= 3,
+    String((requirements.body?.BUSINESS ?? []).length),
+  );
+  check(
+    "an individual seller is asked for less",
+    (requirements.body?.INDIVIDUAL ?? []).length >= 2 &&
+      (requirements.body?.INDIVIDUAL ?? []).length < (requirements.body?.BUSINESS ?? []).length,
+    String((requirements.body?.INDIVIDUAL ?? []).length),
+  );
+
+  const applicantPhone = `+2012${String(Date.now()).slice(-8)}`;
+  const applicant = await call("POST", "/auth/register", {
+    body: { phone: applicantPhone, fullName: "متقدم للاختبار", password: "Passw0rd!23" },
+    expectStatus: 201,
+  });
+  const applicantToken = applicant.body?.accessToken;
+  const registrationLocations = await call("GET", "/geo/locations", { expectStatus: 200 });
+  const governorateCode = registrationLocations.body?.locations?.[0]?.code ?? 19;
+  const application = await call("POST", "/merchant/apply", {
+    token: applicantToken,
+    body: { sellerType: "INDIVIDUAL", nameAr: "بقالة الاختبار", phone: applicantPhone, governorateCode },
+    expectStatus: 201,
+  });
+  check("an application is created as a draft store", application.body?.status === "DRAFT", String(application.body?.status));
+  check(
+    "the chosen seller type is stored, not guessed",
+    application.body?.sellerType === "INDIVIDUAL",
+    String(application.body?.sellerType),
+  );
+  check(
+    "the required documents are created as missing",
+    (application.body?.requirements ?? []).length >= 2,
+    String((application.body?.requirements ?? []).length),
+  );
+  const secondApplication = await call("POST", "/merchant/apply", {
+    token: applicantToken,
+    body: { sellerType: "BUSINESS", nameAr: "بقالة الاختبار ٢", phone: applicantPhone, governorateCode },
+  });
+  check("one account cannot open two stores", secondApplication.status === 400, String(secondApplication.status));
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);
