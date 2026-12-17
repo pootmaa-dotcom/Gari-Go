@@ -22,6 +22,16 @@ export class MerchantController {
     return this.merchants.profile(ctx.merchantId);
   }
 
+  @Get("verifications")
+  verifications(@CurrentMerchant() ctx: MerchantContext) {
+    return this.merchants.verifications(ctx.merchantId);
+  }
+
+  @Post("verifications/:field")
+  submitVerification(@CurrentMerchant() ctx: MerchantContext, @Param("field") field: string, @Body() body: Record<string, unknown>) {
+    return this.merchants.submitVerification(ctx.merchantId, field, body);
+  }
+
   @Get("categories")
   categories(@CurrentMerchant() ctx: MerchantContext) {
     return this.merchants.categories(ctx.merchantId);

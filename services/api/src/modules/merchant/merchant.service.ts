@@ -106,6 +106,88 @@ export class MerchantService {
     };
   }
 
+  /**
+   * Every paper this seller owes, whether or not they have submitted it yet:
+   * the list comes from the requirements for their seller type, merged with
+   * whatever they have actually sent. A paper with no row shows as MISSING.
+   */
+  async verifications(merchantId: string) {
+    const [rows, requirements, merchant] = await Promise.all([
+      this.prisma.runAsMerchant(merchantId, (tx) =>
+        tx.sellerVerification.findMany({ where: { merchantId } }),
+      ),
+      this.prisma.runAsPlatform((tx) =>
+        tx.sellerVerificationRequirement.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+      ),
+      this.prisma.runAsPlatform((tx) =>
+        tx.merchant.findUnique({ where: { id: merchantId }, select: { sellerType: true } }),
+      ),
+    ]);
+    const sellerType = merchant?.sellerType ?? "BUSINESS";
+    const required = requirements.filter((requirement) => requirement.sellerType === sellerType);
+    const byField = new Map(rows.map((row) => [row.field as string, row]));
+
+    const listed = required.map((requirement) => {
+      const row = byField.get(requirement.field);
+      return {
+        field: requirement.field as string,
+        labelAr: requirement.labelAr,
+        isRequired: requirement.isRequired,
+        status: row?.status ?? "MISSING",
+        value: row?.value ?? null,
+        documentUrl: row?.documentUrl ?? null,
+        note: row?.note ?? null,
+        submittedAt: iso(row?.submittedAt ?? null),
+        reviewedAt: iso(row?.reviewedAt ?? null),
+      };
+    });
+    // anything submitted that is not on today's list still shows, so a paper
+    // does not vanish from the seller's screen when the list changes
+    for (const row of rows) {
+      if (!listed.some((item) => item.field === row.field)) {
+        listed.push({
+          field: row.field as string,
+          labelAr: row.field,
+          isRequired: false,
+          status: row.status,
+          value: row.value,
+          documentUrl: row.documentUrl,
+          note: row.note,
+          submittedAt: iso(row.submittedAt),
+          reviewedAt: iso(row.reviewedAt),
+        });
+      }
+    }
+    return listed;
+  }
+
+  /**
+   * The seller submits one paper. It goes back to PENDING even if it was
+   * rejected before, so a corrected document is reviewed again rather than
+   * staying refused.
+   */
+  async submitVerification(merchantId: string, field: string, input: Record<string, unknown>) {
+    const allowed = ["NATIONAL_ID", "COMMERCIAL_REGISTER", "TAX_CARD", "BANK_ACCOUNT", "STORE_FRONT_PHOTO", "BUSINESS_LICENSE"] as const;
+    const kind = requireEnum(field, "field", allowed);
+    const value = input.value === undefined || input.value === null ? null : requireString(input.value, "value", { max: 200 });
+    const documentUrl = input.documentUrl === undefined || input.documentUrl === null ? null : requireString(input.documentUrl, "documentUrl", { max: 500 });
+    if (!value && !documentUrl) throw new BadRequestException("send a value or a document link");
+
+    const updated = await this.prisma.runAsMerchant(merchantId, async (tx) => {
+      const existing = await tx.sellerVerification.findFirst({ where: { merchantId, field: kind } });
+      if (!existing) {
+        return tx.sellerVerification.create({
+          data: { merchantId, field: kind, status: "PENDING", value, documentUrl, submittedAt: new Date() },
+        });
+      }
+      return tx.sellerVerification.update({
+        where: { id: existing.id },
+        data: { status: "PENDING", value, documentUrl, note: null, submittedAt: new Date(), reviewedAt: null, reviewedBy: null },
+      });
+    });
+    return { field: updated.field, status: updated.status };
+  }
+
   async profile(merchantId: string) {
     const merchant = await this.prisma.runAsMerchant(merchantId, (tx) =>
       tx.merchant.findFirst({

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { CurrentUser, auditActor, type AuthUser } from "../../common/context";
 import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { PrismaService } from "../../common/prisma.service";
@@ -129,6 +129,58 @@ export class AdminController {
       periodEnd: iso(s.periodEnd),
       payoutReference: s.payoutReference,
     }));
+  }
+
+  @Get("merchants/:id/verifications")
+  @RequirePermission("MERCHANTS_REVIEW")
+  async verifications(@Param("id") id: string) {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.sellerVerification.findMany({ where: { merchantId: id }, orderBy: { field: "asc" } }),
+    );
+    const requirements = await this.prisma.runAsPlatform((tx) =>
+      tx.sellerVerificationRequirement.findMany({ where: { isActive: true } }),
+    );
+    return rows.map((row) => ({
+      field: row.field,
+      labelAr: requirements.find((r) => r.field === row.field)?.labelAr ?? row.field,
+      status: row.status,
+      value: row.value,
+      documentUrl: row.documentUrl,
+      note: row.note,
+    }));
+  }
+
+  @Post("merchants/:id/verifications/:field/review")
+  @RequirePermission("MERCHANTS_REVIEW")
+  async reviewVerification(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Param("field") field: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const decision = requireEnum(body.decision, "decision", ["APPROVE", "REJECT"] as const);
+    const note = body.note === undefined || body.note === null ? null : requireString(body.note, "note", { max: 300 });
+    if (decision === "REJECT" && !note) throw new BadRequestException("a rejection needs a reason the seller can read");
+
+    const updated = await this.prisma.runAsPlatform((tx) =>
+      tx.sellerVerification.update({
+        where: { merchantId_field: { merchantId: id, field: field as never } },
+        data: {
+          status: decision === "APPROVE" ? "APPROVED" : "REJECTED",
+          note,
+          reviewedAt: new Date(),
+          reviewedBy: user.staffId ?? user.userId,
+        },
+      }),
+    );
+    await this.audit.record({
+      ...auditActor(user),
+      action: decision === "APPROVE" ? "SELLER_DOCUMENT_APPROVED" : "SELLER_DOCUMENT_REJECTED",
+      entityType: "merchant",
+      entityId: id,
+      after: { field, note },
+    });
+    return { field: updated.field, status: updated.status, note: updated.note };
   }
 
   @Get("orders")

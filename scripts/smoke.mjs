@@ -803,6 +803,57 @@ async function main() {
     JSON.stringify(ledgerReplay.body),
   );
 
+  console.log("\n17. seller documents: submit, reject with a reason, resubmit, approve");
+  const myDocs = await call("GET", "/merchant/verifications", { token: ownerToken, expectStatus: 200 });
+  check("the seller sees the papers asked of them", (myDocs.body ?? []).length >= 2, String((myDocs.body ?? []).length));
+
+  const submitted = await call("POST", "/merchant/verifications/COMMERCIAL_REGISTER", {
+    token: ownerToken,
+    body: { value: "CR-2026-9911", documentUrl: "https://example.com/cr.pdf" },
+    expectStatus: 201,
+  });
+  check("submitting a paper puts it in review", submitted.body?.status === "PENDING", String(submitted.body?.status));
+
+  const rejectWithoutReason = await call("POST", `/admin/merchants/${freshMerchantId}/verifications/COMMERCIAL_REGISTER/review`, {
+    token: adminToken,
+    body: { decision: "REJECT" },
+  });
+  check("a rejection without a reason is refused", rejectWithoutReason.status === 400, String(rejectWithoutReason.status));
+
+  const rejected = await call("POST", `/admin/merchants/${freshMerchantId}/verifications/COMMERCIAL_REGISTER/review`, {
+    token: adminToken,
+    body: { decision: "REJECT", note: "الصورة غير واضحة" },
+    expectStatus: 201,
+  });
+  check("the reviewer rejects it with a reason the seller can read", rejected.body?.status === "REJECTED" && rejected.body?.note === "الصورة غير واضحة", JSON.stringify(rejected.body ?? {}));
+
+  const resubmitted = await call("POST", "/merchant/verifications/COMMERCIAL_REGISTER", {
+    token: ownerToken,
+    body: { value: "CR-2026-9911", documentUrl: "https://example.com/cr-clear.pdf" },
+    expectStatus: 201,
+  });
+  check("a corrected paper goes back into review", resubmitted.body?.status === "PENDING", String(resubmitted.body?.status));
+
+  const approved = await call("POST", `/admin/merchants/${freshMerchantId}/verifications/COMMERCIAL_REGISTER/review`, {
+    token: adminToken,
+    body: { decision: "APPROVE" },
+    expectStatus: 201,
+  });
+  check("the reviewer approves it", approved.body?.status === "APPROVED", String(approved.body?.status));
+
+  const afterReview = await call("GET", "/admin/audit", { token: adminToken, expectStatus: 200 });
+  const docActions = (afterReview.body ?? []).map((row) => row.action);
+  check(
+    "both decisions are in the audit trail",
+    docActions.includes("SELLER_DOCUMENT_REJECTED") && docActions.includes("SELLER_DOCUMENT_APPROVED"),
+    docActions.filter((a) => a.startsWith("SELLER_DOCUMENT")).join(","),
+  );
+  const merchantCannotReview = await call("POST", `/admin/merchants/${freshMerchantId}/verifications/COMMERCIAL_REGISTER/review`, {
+    token: ownerToken,
+    body: { decision: "APPROVE" },
+  });
+  check("a merchant cannot approve their own papers", merchantCannotReview.status === 403, String(merchantCannotReview.status));
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);
