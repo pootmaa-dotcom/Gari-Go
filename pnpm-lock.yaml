@@ -306,6 +306,9 @@ importers:
 
   packages/ui-mobile:
     dependencies:
+      '@gari-go/shared':
+        specifier: workspace:*
+        version: link:../shared
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -325,6 +328,9 @@ importers:
 
   packages/ui-web:
     dependencies:
+      '@gari-go/shared':
+        specifier: workspace:*
+        version: link:../shared
       react:
         specifier: ^18.3.1
         version: 18.3.1

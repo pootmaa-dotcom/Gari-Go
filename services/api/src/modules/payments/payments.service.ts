@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { eventFingerprint, extractMerchantOrderId, mapKashierStatus, verifySignature } from "@gari-go/shared";
+import { eventFingerprint, extractMerchantOrderId, mapKashierStatus, verifySignature } from "@gari-go/shared/server";
 import { PrismaService } from "../../common/prisma.service";
 
 export interface WebhookResult {

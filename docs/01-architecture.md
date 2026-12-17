@@ -37,7 +37,7 @@ worker.
 | `services/api` | The only backend. NestJS, TypeScript, Prisma | PostgreSQL |
 | `services/worker` | Background jobs drained from `outbox_events` | PostgreSQL, providers |
 | `packages/db` | Prisma schema, migrations, seeds | PostgreSQL |
-| `packages/shared` | Domain code: money, commission, ledger, order state machine, Kashier signatures, typed API client | nothing (no React, no Prisma) |
+| `packages/shared` | Domain code: money, commission, ledger, order state machine, typed API client. Kashier signature helpers are the `@gari-go/shared/server` entry so `node:crypto` never reaches a browser bundle | nothing (no React, no Prisma) |
 | `packages/ui-web` | React + Tailwind components for the three websites | React |
 | `packages/ui-mobile` | React Native components for the four apps | React Native |
 | `packages/config` | tsconfig presets, Tailwind preset | build tools |

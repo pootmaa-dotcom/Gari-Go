@@ -33,7 +33,9 @@ gari-go/
 └─ scripts/            smoke test
 ```
 
-`packages/shared` never imports React or React Native. Web UI lives in `ui-web`, mobile
+`packages/shared` never imports React or React Native, and its browser-safe code is
+the default entry (`@gari-go/shared`); server-only helpers such as Kashier
+signature verification live in `@gari-go/shared/server`. Web UI lives in `ui-web`, mobile
 UI in `ui-mobile`. That is the boundary that lets the same domain code run in a browser
 and on a phone.
 
@@ -50,6 +52,8 @@ node scripts/smoke.mjs        # end-to-end smoke test against the running API
 ```
 
 PostgreSQL 14+ is the only hard dependency. Redis is optional and not needed in v1.
+`./scripts/verify.sh` does all of the above in one go: reset, migrate, seed, build,
+start the API, run the 71-check smoke test, stop.
 
 ## Documentation
 

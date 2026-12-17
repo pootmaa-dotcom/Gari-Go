@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/kashier.d.ts",
+      "default": "./dist/kashier.js"
     }
   },
   "scripts": {
@@ -23,5 +27,12 @@
     "@gari-go/config": "workspace:*",
     "@types/node": "22.10.2",
     "tsx": "4.19.2"
+  },
+  "typesVersions": {
+    "*": {
+      "server": [
+        "dist/kashier.d.ts"
+      ]
+    }
   }
 }
