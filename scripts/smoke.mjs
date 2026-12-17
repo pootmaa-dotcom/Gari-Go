@@ -250,6 +250,28 @@ async function main() {
   });
   check("settlement created for approval", settlement.body?.status === "PENDING_APPROVAL", String(settlement.body?.status));
 
+  // approval comes before the payout, and the payout records a bank reference
+  const payBeforeApproval = await call("POST", `/admin/finance/settlements/${settlement.body.id}/pay`, {
+    token: adminToken,
+    body: { payoutReference: "BANK-1" },
+  });
+  check(
+    "a settlement cannot be paid before it is approved",
+    payBeforeApproval.status === 409,
+    String(payBeforeApproval.status),
+  );
+  const approval = await call("POST", `/admin/finance/settlements/${settlement.body.id}/approve`, {
+    token: adminToken,
+    expectStatus: 201,
+  });
+  check("the owner approves the settlement", approval.body?.status === "APPROVED", String(approval.body?.status));
+  const paid = await call("POST", `/admin/finance/settlements/${settlement.body.id}/pay`, {
+    token: adminToken,
+    body: { payoutReference: "BANK-2026-0001" },
+    expectStatus: 201,
+  });
+  check("then it is paid with a bank reference", paid.body?.status === "PAID", String(paid.body?.status));
+
   console.log("\n8. Kashier webhook hardening");
   const basePayload = {
     merchantOrderId: order.body.code,

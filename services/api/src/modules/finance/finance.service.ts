@@ -363,13 +363,37 @@ export class FinanceService {
     };
   }
 
-  async markSettlementPaid(settlementId: string, actorId: string) {
+  /**
+   * Approval is its own step, with its own actor. Nothing is paid out of a
+   * settlement the owner has not approved, and the approval is in the audit
+   * trail with the person who gave it.
+   */
+  async approveSettlement(settlementId: string, actorId: string) {
     const settlement = await this.prisma.runAsPlatform((tx) =>
       tx.settlement.findUnique({ where: { id: settlementId } }),
     );
     if (!settlement) throw new NotFoundException("settlement not found");
-    if (settlement.status !== "APPROVED" && settlement.status !== "PENDING_APPROVAL") {
-      throw new ConflictException(`settlement is ${settlement.status}`);
+    if (settlement.status !== "PENDING_APPROVAL") {
+      throw new ConflictException(`settlement is ${settlement.status}, not waiting for approval`);
+    }
+    const updated = await this.prisma.runAsPlatform((tx) =>
+      tx.settlement.update({
+        where: { id: settlementId },
+        data: { status: "APPROVED", approvedById: actorId, approvedAt: new Date() },
+      }),
+    );
+    return { id: updated.id, status: updated.status, netMinor: money(updated.netMinor) };
+  }
+
+  async markSettlementPaid(settlementId: string, actorId: string, payoutReference?: string | null) {
+    const settlement = await this.prisma.runAsPlatform((tx) =>
+      tx.settlement.findUnique({ where: { id: settlementId } }),
+    );
+    if (!settlement) throw new NotFoundException("settlement not found");
+    // Approval comes first, always: a payout cannot skip the step that records
+    // who approved it.
+    if (settlement.status !== "APPROVED") {
+      throw new ConflictException(`settlement is ${settlement.status}; it must be approved before it is paid`);
     }
 
     await this.prisma.runAsMerchant(settlement.merchantId, async (tx) => {
@@ -382,7 +406,12 @@ export class FinanceService {
       await this.post(tx, entry);
       await tx.settlement.update({
         where: { id: settlement.id },
-        data: { status: "PAID", paidAt: new Date(), approvedById: actorId },
+        data: {
+          status: "PAID",
+          paidAt: new Date(),
+          approvedById: settlement.approvedById ?? actorId,
+          payoutReference: payoutReference ?? null,
+        },
       });
       await tx.merchantBalance.update({
         where: { merchantId_currency: { merchantId: settlement.merchantId, currency: "EGP" } },

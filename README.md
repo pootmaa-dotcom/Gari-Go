@@ -1,71 +1,324 @@
 # Gari Go
 
-Multi-vendor marketplace for Egypt: customer, merchant and admin websites, four mobile
-apps, one central API and one PostgreSQL database.
+سوق إلكتروني متعدد المتاجر لمصر: ثلاث مواقع (عميل، تاجر، إدارة)، وتطبيقات موبايل،
+وخدمة واحدة مركزية، وقاعدة بيانات PostgreSQL واحدة.
 
-Phase 0 (this repository state) is the **skeleton**: real file structure, architecture
-documentation, the full database schema, a running API, a running database and a smoke
-test that exercises both. No deployment, no live payment integration.
+هذا الملف مكتوب ليكون دليل التشغيل الكامل: من نسخة نظيفة على جهازك إلى النظام يعمل،
+ثم كيف تشغّل الاختبارات، ثم كيف تستعيد نسخة قديمة.
+كل خطوة فيها أمر واحد فقط، ومكتوب بعدها ما يجب أن تراه.
 
-## What is here
+---
 
-```
-gari-go/
-├─ apps/
-│  ├─ customer-web/    Next.js  - storefront, cart, checkout
-│  ├─ merchant-web/    Next.js  - seller console
-│  ├─ admin-web/       Next.js  - platform console
-│  ├─ customer-app/    Expo     - mobile customer
-│  ├─ merchant-app/    Expo     - mobile seller
-│  ├─ admin-app/       Expo     - mobile admin
-│  └─ driver-app/      Expo     - mobile courier
-├─ services/
-│  ├─ api/             NestJS   - the only backend, all seven clients use it
-│  └─ worker/          jobs     - notifications, settlement runs, webhook retries
-├─ packages/
-│  ├─ db/              Prisma schema, migrations, seeds
-│  ├─ shared/          pure TypeScript domain code (no React, no React Native)
-│  ├─ ui-web/          React + Tailwind components for the websites
-│  ├─ ui-mobile/       React Native components for the apps
-│  └─ config/          tsconfig presets, Tailwind preset
-├─ infra/              docker-compose, CI workflow
-├─ docs/               architecture, data model, finance, payments, geo, security
-└─ scripts/            smoke test
-```
+## أولًا: ما تحتاجه على الجهاز
 
-`packages/shared` never imports React or React Native, and its browser-safe code is
-the default entry (`@gari-go/shared`); server-only helpers such as Kashier
-signature verification live in `@gari-go/shared/server`. Web UI lives in `ui-web`, mobile
-UI in `ui-mobile`. That is the boundary that lets the same domain code run in a browser
-and on a phone.
+| البرنامج | الإصدار | من أين |
+| --- | --- | --- |
+| Node.js | 20.11 أو أحدث (جرّبناه على 22) | nodejs.org — نزّل نسخة LTS |
+| pnpm | 9.12 | بعد تثبيت Node، من الطرفية: `npm install -g pnpm@9.12.0` |
+| Docker Desktop | أي إصدار حديث | docker.com — يشغّل قاعدة البيانات بدل تثبيتها يدويًا |
+| git | أي إصدار حديث | git-scm.com |
 
-## Run it locally
+للتأكد أن كل شيء جاهز، افتح الطرفية ونفّذ:
 
 ```bash
-cp .env.example .env          # then set DATABASE_URL
-pnpm install
-pnpm db:migrate               # apply migrations
-pnpm db:seed                  # 27 governorates, demo merchants, demo catalog
-pnpm --filter @gari-go/api build
-pnpm api:dev                  # http://localhost:4000/api/v1/health
-node scripts/smoke.mjs        # end-to-end smoke test against the running API
+node -v && pnpm -v && docker -v && git -v
 ```
 
-PostgreSQL 14+ is the only hard dependency. Redis is optional and not needed in v1.
-`./scripts/verify.sh` does all of the above in one go: reset, migrate, seed, build,
-start the API, run the 71-check smoke test, stop.
+المتوقع: أربعة أسطر، أولها يبدأ بـ `v20` أو أعلى، والثاني `9.12`.
 
-## Documentation
+---
 
-| Doc | What it covers |
+## ثانيًا: تشغيل النظام خطوة بخطوة
+
+### 1. نزّل الكود
+
+```bash
+git clone https://github.com/pootmaa-dotcom/Gari-Go.git
+cd Gari-Go
+```
+
+المتوقع: مجلد `Gari-Go` على جهازك.
+
+### 2. ثبّت حزم المشروع
+
+```bash
+pnpm install
+```
+
+المتوقع في آخر السطور: `Done` و`Progress resolved`. قد يأخذ دقيقتين أول مرة.
+
+### 3. أنشئ ملف الإعدادات
+
+```bash
+cp .env.example .env
+```
+
+ثم انسخه لمكان قاعدة البيانات أيضًا، لأن أوامر قاعدة البيانات تقرأ ملفها من هناك:
+
+```bash
+cp .env packages/db/.env
+```
+
+المتوقع: لا رسالة. الملفان يحتويان كلمات سر تطوير محلية فقط، ولا يوجد فيهما أي مفتاح حقيقي.
+
+### 4. شغّل قاعدة البيانات
+
+```bash
+docker compose -f infra/docker-compose.yml up -d
+```
+
+المتوقع: سطر ينتهي بـ `Started` أو `Running`.
+
+للتأكد:
+
+```bash
+docker ps --filter name=gari-go-postgres
+```
+
+المتوقع: سطر فيه `gari-go-postgres` وحالته `Up`.
+
+### 5. أنشئ الجداول
+
+```bash
+pnpm --filter @gari-go/db exec prisma migrate deploy
+```
+
+المتوقع في آخر سطر: `All migrations have been applied.` وعددها 12.
+
+### 6. أدخل البيانات الأولية
+
+```bash
+pnpm db:seed
+```
+
+المتوقع في آخر سطر: `seed complete`.
+هذه الخطوة تنشئ 27 محافظة، ومتجرين تجريبيين، وثلاثة طلبات تجريبية، وحسابات الدخول التجريبية.
+لا تُدخل أي نسبة عمولة أو ضريبة: كل النسب تُدخل من لوحة الإدارة.
+
+### 7. ابنِ المشروع
+
+```bash
+pnpm build
+```
+
+المتوقع: ينتهي بدون كلمة `error`. قد يستغرق دقيقتين.
+
+### 8. شغّل الخدمة المركزية
+
+```bash
+pnpm api:start
+```
+
+المتوقع: سطر مثل `Gari Go API listening on http://localhost:4000/api/v1`.
+اترك هذه النافذة مفتوحة.
+
+للتأكد من أن الخدمة وقاعدة البيانات تعملان، افتح نافذة طرفية ثانية:
+
+```bash
+curl http://localhost:4000/api/v1/health
+```
+
+المتوقع:
+
+```json
+{"status":"ok","service":"gari-go-api","database":"up","governorates":27,...}
+```
+
+إذا ظهر `"database":"up"` فقاعدة البيانات موصولة.
+
+### 9. شغّل المواقع الثلاثة
+
+نافذة ثالثة (موقع العميل):
+
+```bash
+pnpm web:customer
+```
+
+نافذة رابعة (لوحة التاجر):
+
+```bash
+pnpm web:merchant
+```
+
+نافذة خامسة (لوحة الإدارة):
+
+```bash
+pnpm web:admin
+```
+
+المتوقع في كل نافذة: `Ready` ثم العنوان الذي يعمل عليه.
+
+### 10. افتح النظام
+
+| الرابط | ما هو |
 | --- | --- |
-| [docs/01-architecture.md](docs/01-architecture.md) | every part and how the pieces talk |
-| [docs/02-data-model.md](docs/02-data-model.md) | schema and ERD |
-| [docs/03-multi-tenancy.md](docs/03-multi-tenancy.md) | per-merchant isolation |
-| [docs/04-finance.md](docs/04-finance.md) | commissions, balances, settlements, ledger |
-| [docs/05-payments-kashier.md](docs/05-payments-kashier.md) | webhook hardening, idempotency, replay |
-| [docs/06-geo.md](docs/06-geo.md) | 27 governorates and adding areas as data |
-| [docs/07-roadmap.md](docs/07-roadmap.md) | phases and what is deliberately not built yet |
-| [docs/08-local-development.md](docs/08-local-development.md) | running and testing |
-| [SECURITY.md](SECURITY.md) | what is enforced today, backups, what needs review |
-| [docs/09-security.md](docs/09-security.md) | threat model, what needs review before money moves |
+| http://localhost:3000 | موقع العميل |
+| http://localhost:3001 | لوحة التاجر |
+| http://localhost:3002 | لوحة الإدارة |
+
+### 11. ادخل بحساب تجريبي
+
+كلمة السر لكل الحسابات: `Passw0rd!23`
+
+| الحساب | المُعرِّف | أين يدخل |
+| --- | --- | --- |
+| عميل | `+201200000001` | موقع العميل |
+| صاحب المتجر الأول | `+201000000001` | لوحة التاجر |
+| صاحب المتجر الثاني | `+201000000002` | لوحة التاجر |
+| مالك المنصة | `+201200000009` | لوحة الإدارة |
+
+مالك المنصة يدخل برقم الموبايل. الموظفون يدخلون بالبريد الإلكتروني فقط، من لوحة الإدارة.
+
+---
+
+## ثالثًا: تشغيل الاختبارات
+
+الاختبارات لا تكتفي بأن الكود موجود: تشغّل قاعدة بيانات نظيفة، وتُنشئ طلبًا، وتسلّمه،
+وتصدر مرتجعًا، وتتحقق أن الدفتر متوازن.
+
+على Linux أو macOS أو WSL:
+
+```bash
+./scripts/verify.sh
+```
+
+المتوقع في آخر سطر: `207 passed, 0 failed`.
+
+السكربت في آخره يعيد قاعدة البيانات إلى حالتها النظيفة، فلن تجد فيه أثرًا لتجارب الاختبار.
+
+على Windows بدون WSL، نفّذ الخطوات يدويًا في ثلاث نوافذ:
+
+```bash
+pnpm --filter @gari-go/db exec prisma migrate reset --force --skip-generate
+pnpm db:seed
+pnpm api:start
+```
+
+ثم في نافذة أخرى:
+
+```bash
+node scripts/smoke.mjs http://localhost:4000/api/v1
+```
+
+---
+
+## رابعًا: استعادة نسخة من أرشيف
+
+كل مرحلة تُسلَّم بطريقتين: ملف مضغوط، وملف git bundle يحمل تاريخ المشروع كاملًا.
+
+من الملف المضغوط:
+
+```bash
+unzip gari-go-phase6.zip -d gari-go-restored
+cd gari-go-restored/gari-go
+```
+
+من ملف git bundle (يحفظ كل الـ commits كما هي):
+
+```bash
+git clone gari-go-phase6.bundle gari-go-restored
+cd gari-go-restored
+git log --oneline | head
+```
+
+ثم تابع من الخطوة 2 في الأعلى (`pnpm install`).
+
+---
+
+## خامسًا: ما هو موجود وما ليس موجودًا
+
+الموجود ويعمل ومُختبَر: هيكل المشروع، قاعدة البيانات والمخطط الكامل، عزل بيانات كل متجر
+على مستوى قاعدة البيانات، المحافظات والمناطق، موقع العميل ولوحة التاجر ولوحة الإدارة،
+الموظفون والصلاحيات وسجل العمليات، محرك الأسعار الموحّد، تسجيل البائعين بنوعين،
+المرتجعات، والتسويات بخطوة موافقة.
+
+غير الموجود: الدفع الحقيقي (Kashier وهمي محليًا)، النشر على استضافة، تطبيقات الموبايل
+لم تُبنَ بعد، ورفع أوراق التاجر ومراجعتها.
+
+الحالة التفصيلية لكل مرحلة في `docs/PHASE-STATUS.md`.
+
+---
+
+## سادسًا: مشاكل متوقعة وحلولها
+
+| ما تراه | السبب | الحل |
+| --- | --- | --- |
+| `password authentication failed for user "gari_app"` | قاعدة البيانات أُنشئت قبل إضافة السكربت الذي ينشئ الحساب | `docker compose -f infra/docker-compose.yml down -v` ثم كرّر من الخطوة 4 |
+| `Environment variable not found: DATABASE_URL` | أمر قاعدة البيانات لم يجد `.env` | نفّذ `cp .env packages/db/.env` |
+| `new row violates row-level security policy` | استعلام خرج عن نطاق المتجر | هذا هو الحماية تعمل، وليس خطأ إعداد |
+| الموقع يفتح لكن لا تظهر بيانات | الخدمة المركزية متوقفة | تأكد أن نافذة الخطوة 8 ما زالت مفتوحة |
+| `EADDRINUSE` | منفذ مستخدم | أغلق النافذة القديمة أو غيّر `API_PORT` في `.env` |
+
+---
+
+# English
+
+The same guide, in English, for whoever works on this next.
+
+## Prerequisites
+
+Node.js 20.11+ (tested on 22), pnpm 9.12, Docker Desktop, git. Check with
+`node -v && pnpm -v && docker -v && git -v`.
+
+## From a fresh clone to a running system
+
+```bash
+git clone https://github.com/pootmaa-dotcom/Gari-Go.git
+cd Gari-Go
+pnpm install
+cp .env.example .env
+cp .env packages/db/.env
+docker compose -f infra/docker-compose.yml up -d
+pnpm --filter @gari-go/db exec prisma migrate deploy   # expect: All migrations have been applied.
+pnpm db:seed                                            # expect: seed complete
+pnpm build
+pnpm api:start                                          # expect: Gari Go API listening on http://localhost:4000/api/v1
+```
+
+Then, in three more terminals:
+
+```bash
+pnpm web:customer   # http://localhost:3000
+pnpm web:merchant   # http://localhost:3001
+pnpm web:admin      # http://localhost:3002
+```
+
+Health check: `curl http://localhost:4000/api/v1/health` returns
+`{"status":"ok","database":"up","governorates":27,...}`.
+
+Demo accounts, password `Passw0rd!23`: customer `+201200000001`, merchant owners
+`+201000000001` and `+201000000002`, platform owner `+201200000009`. Staff sign in
+with email only.
+
+## Tests
+
+```bash
+./scripts/verify.sh
+```
+
+Expect `207 passed, 0 failed`. The script resets the database at the end, so the
+state you are left with is the clean seed, with no test rows in it.
+
+Without bash, run the three steps by hand: `prisma migrate reset --force`,
+`pnpm db:seed`, `pnpm api:start`, then `node scripts/smoke.mjs http://localhost:4000/api/v1`.
+
+## Restoring a phase snapshot
+
+Zip: `unzip gari-go-phase6.zip -d restored && cd restored/gari-go`.
+Bundle: `git clone gari-go-phase6.bundle restored` keeps the full commit history.
+
+## Where things stand
+
+Finished and tested: schema, tenant isolation by row level security, geography,
+the three web apps, staff and permissions with an audit trail, the single pricing
+pipeline, seller registration by type, refunds, and settlements with an approval
+step. Not built: real payments (Kashier is a local stub), deployment, the mobile
+apps, and seller document upload with review. Details in `docs/PHASE-STATUS.md`.
+
+## Troubleshooting
+
+`password authentication failed for user "gari_app"` means the database volume
+predates the init script: `docker compose -f infra/docker-compose.yml down -v` and
+repeat from step 4. `Environment variable not found: DATABASE_URL` means the db
+package has no `.env`: `cp .env packages/db/.env`. A row level security error is
+the guard working, not a misconfiguration.
