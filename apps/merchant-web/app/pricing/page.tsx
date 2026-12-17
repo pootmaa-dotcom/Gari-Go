@@ -16,6 +16,7 @@ type Line = {
 type Preview = {
   itemsSubtotalMinor: number;
   lines: Line[];
+  deliveryLine: { labelAr: string; amountMinor: number } | null;
   unconfigured: string[];
   customerTotalMinor: number;
   sellerNetMinor: number;
@@ -100,6 +101,12 @@ export default function PricingPreviewPage() {
             <span className="text-ink-600">سعر المنتج</span>
             <Price minor={preview.itemsSubtotalMinor} locale="ar" />
           </div>
+          {preview.deliveryLine ? (
+            <div className="flex items-center justify-between border-b border-ink-100 py-2 text-sm">
+              <span className="text-ink-600">{preview.deliveryLine.labelAr}</span>
+              <Price minor={preview.deliveryLine.amountMinor} locale="ar" />
+            </div>
+          ) : null}
           {preview.lines.length === 0 ? (
             <p className="py-2 text-[11px] text-ink-500">لا توجد رسوم أو ضرائب مُعرّفة بعد.</p>
           ) : (

@@ -504,6 +504,11 @@ async function main() {
     JSON.stringify(emptyPreview.body?.lines ?? []),
   );
   check(
+    "the merchant's delivery charge is its own line on the invoice",
+    emptyPreview.body?.deliveryLine?.amountMinor === 1500,
+    JSON.stringify(emptyPreview.body?.deliveryLine ?? null),
+  );
+  check(
     "the customer total is the goods plus delivery, nothing added",
     emptyPreview.body?.customerTotalMinor === 11500,
     String(emptyPreview.body?.customerTotalMinor),

@@ -64,6 +64,12 @@ export interface BreakdownLine {
 export interface PriceBreakdown {
   itemsSubtotalMinor: number;
   lines: BreakdownLine[];
+  /**
+   * The merchant's own delivery charge for the address. It is always shown as
+   * its own row on the invoice, whether or not the platform has a delivery
+   * pricing rule, because the customer is paying it either way.
+   */
+  deliveryLine: { labelAr: string; amountMinor: number } | null;
   /** fee kinds with no enabled rule in scope: reported, never guessed */
   unconfigured: FeeKind[];
   customerTotalMinor: number;
@@ -152,6 +158,10 @@ export function computePriceBreakdown(input: PriceBreakdownInput): PriceBreakdow
   return {
     itemsSubtotalMinor: input.itemsSubtotalMinor,
     lines,
+    deliveryLine:
+      input.deliveryFeeMinor > 0
+        ? { labelAr: "التوصيل", amountMinor: input.deliveryFeeMinor }
+        : null,
     unconfigured,
     customerTotalMinor,
     sellerNetMinor,
