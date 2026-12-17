@@ -11,6 +11,7 @@ const TABS = [
   { href: "/settings", label: "المتجر" },
   { href: "/settlements", label: "الحسابات" },
   { href: "/pricing", label: "معاينة السعر" },
+  { href: "/documents", label: "أوراق المتجر" },
 ];
 
 export function Shell({ children, title }: { children: ReactNode; title: string }) {

@@ -5,7 +5,7 @@ deferred. Updated at the end of every phase, shipped with the phase archive.
 
 Last updated: phase 4 (staff, money gating, pricing pipeline).
 
-Test count: `./scripts/verify.sh` - **186 passed, 0 failed**.
+Test count: `./scripts/verify.sh` - **221 passed, 0 failed**.
 
 ## Finished and verified
 
@@ -19,16 +19,19 @@ Test count: `./scripts/verify.sh` - **186 passed, 0 failed**.
 | Money | Single pricing pipeline shared by preview, invoice and order; per-line rounding; no rate ships configured; fee rules scoped by category and seller type, effective-dated, snapshotted onto the order |
 | Seller types | Business or individual chosen by the seller at registration; verification requirements are data, per seller type |
 | Registration | Seller picks a type, sees the papers that type needs, applies; the store is created as a draft with the documents marked missing, one store per account |
+| Seller documents | Seller submits each paper, sees the reviewer's reason when refused, resubmits; reviewer approves or rejects with a reason; both audited |
+| Refunds | Proportional reversal priced from the order's snapshot, its own balanced entry, never an edit of the original |
+| Settlements | Preview, frozen lines, approval step with its own actor, payout with a bank reference |
+| Ledger replay | Rebuilding a merchant balance from ledger lines and comparing to the stored balance, as an endpoint the tests assert |
 | Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice |
 | Ledger | Append-only, balanced double entry, zero lines never posted |
 | Selling only from the seller app | A customer account is refused on every seller route; the customer app has no seller route, link or invitation, checked by the suite |
 
 ## Outstanding
 
-1. The two registration flows are one screen today: the type is chosen and the store is created, but document upload and review are not built.
-2. Selling from the seller app only; removing the seller entry from the customer app.
-5. Refunds and seller settlement of dues: designed, not built (see 10-finance-refunds-settlements.md).
-6. Data backup and restore: designed, not built.
+1. Documents are submitted as a value plus a link. There is no file upload yet, and no automatic gate that blocks publishing until every required paper is approved.
+2. The mobile apps are not built.
+5. Data backup and restore: designed, not built.
 7. Account protection beyond staff lockout: 2FA, session listing, alerting on new devices.
 
 ## Deferred
