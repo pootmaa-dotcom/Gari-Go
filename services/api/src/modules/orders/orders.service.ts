@@ -262,6 +262,87 @@ export class OrdersService {
     };
   }
 
+  /**
+   * The invoice before the order exists: the same lines, the same pipeline, no
+   * side effects. What the customer confirms is what gets written.
+   */
+  async quote(customerId: string, input: { merchantSlug: unknown; addressId: unknown; items: unknown; paymentMethod: unknown }) {
+    const merchantSlug = requireString(input.merchantSlug, "merchantSlug", { max: 80 });
+    const addressId = requireString(input.addressId, "addressId", { max: 40 });
+    const paymentMethod = requireEnum(input.paymentMethod ?? "CASH_ON_DELIVERY", "paymentMethod", [
+      "CASH_ON_DELIVERY",
+      "KASHIER_CARD",
+    ] as const);
+    const items = this.normalizeItems(input.items);
+
+    const merchant = await this.prisma.runAsPlatform((tx) =>
+      tx.merchant.findUnique({ where: { slug: merchantSlug }, include: { branches: { where: { isActive: true } } } }),
+    );
+    if (!merchant || merchant.status !== "ACTIVE") throw new NotFoundException("merchant not found");
+    if (!merchant.branches[0]) throw new BadRequestException("merchant has no active branch");
+
+    const address = await this.prisma.runAsCustomer(customerId, (tx) =>
+      tx.address.findFirst({ where: { id: addressId, customerId }, include: { adminUnit: true } }),
+    );
+    if (!address) throw new NotFoundException("address not found");
+
+    const products = await this.prisma.runAsPlatform((tx) =>
+      tx.product.findMany({ where: { id: { in: items.map((i) => i.productId) }, merchantId: merchant.id } }),
+    );
+    const productById = new Map(products.map((p) => [p.id, p]));
+
+    let subtotal = 0;
+    const lines = items.map((item) => {
+      const product = productById.get(item.productId);
+      if (!product || !product.isActive || product.status !== "ACTIVE") {
+        throw new BadRequestException(`product ${item.productId} is not available`);
+      }
+      const lineTotal = Number(product.priceMinor) * item.quantity;
+      subtotal += lineTotal;
+      return {
+        productId: product.id,
+        nameAr: product.nameAr,
+        nameEn: product.nameEn,
+        unitPriceMinor: Number(product.priceMinor),
+        quantity: item.quantity,
+        lineTotalMinor: lineTotal,
+      };
+    });
+
+    const deliverable = await this.geo.assertDeliverable(address.adminUnitId);
+    if (!deliverable.ok) throw new BadRequestException(deliverable.reason);
+
+    const chain = await this.unitChain(address.adminUnitId);
+    const zone = await this.prisma.runAsPlatform((tx) =>
+      tx.deliveryZone.findFirst({
+        where: { merchantId: merchant.id, isActive: true, adminUnitId: { in: chain } },
+        include: { feeRules: { where: { isActive: true }, orderBy: { priority: "desc" } } },
+      }),
+    );
+    const rule = zone?.feeRules.find(
+      (r) => subtotal >= Number(r.minOrderMinor) && (r.maxOrderMinor === null || subtotal <= Number(r.maxOrderMinor)),
+    );
+    if (!zone || !rule) throw new BadRequestException("this merchant does not deliver to that address");
+
+    const deliveryFeeMinor = Number(rule.feeMinor);
+    const sellerType = (merchant.sellerType ?? "BUSINESS") as SellerType;
+    const rules = await this.pricing.rulesFor(merchant.id);
+    const breakdown = computePriceBreakdown({
+      itemsSubtotalMinor: subtotal,
+      deliveryFeeMinor,
+      sellerType,
+      categoryId: null,
+      paymentMethod,
+      rules,
+    });
+
+    return {
+      merchant: { slug: merchant.slug, nameAr: merchant.nameAr, nameEn: merchant.nameEn },
+      items: lines,
+      ...breakdown,
+    };
+  }
+
   async listForCustomer(customerId: string) {
     const orders = await this.prisma.runAsCustomer(customerId, (tx) =>
       tx.order.findMany({ where: { customerId }, orderBy: { placedAt: "desc" }, take: 50 }),

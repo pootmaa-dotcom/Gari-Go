@@ -1,11 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Price } from "@gari-go/ui-web";
 import { ApiFailure, apiFetch, readSession, type AddressRow, type OrderRow } from "@/lib/api";
 import { cartTotal, useCart, writeCart } from "@/lib/cart";
 import { BottomNav } from "@/components/bottom-nav";
+
+type Invoice = {
+  items: Array<{ productId: string; nameAr: string; quantity: number; lineTotalMinor: number }>;
+  deliveryLine: { labelAr: string; amountMinor: number } | null;
+  lines: Array<{ kind: string; labelAr: string; customerMinor: number }>;
+  unconfigured: string[];
+  customerTotalMinor: number;
+};
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -15,6 +23,7 @@ export default function CheckoutPage() {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invoice, setInvoice] = useState<Invoice | null>(null);
 
   useEffect(() => {
     const session = readSession();
@@ -29,6 +38,27 @@ export default function CheckoutPage() {
 
   const session = typeof window === "undefined" ? null : readSession();
   const subtotal = cartTotal(cart);
+
+  // The invoice the customer is about to accept, priced by the same pipeline
+  // that will price the order. Shown before the confirm button, not after.
+  const loadInvoice = useCallback(() => {
+    const current = readSession();
+    if (!current || !cart || !addressId) return;
+    void apiFetch<Invoice>("/orders/quote", {
+      method: "POST",
+      token: current.accessToken,
+      body: {
+        merchantSlug: cart.merchantSlug,
+        addressId,
+        items: cart.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+        paymentMethod: "CASH_ON_DELIVERY",
+      },
+    })
+      .then(setInvoice)
+      .catch(() => setInvoice(null));
+  }, [cart, addressId]);
+
+  useEffect(loadInvoice, [loadInvoice]);
 
   async function placeOrder() {
     if (!cart || !addressId) return;
@@ -119,15 +149,51 @@ export default function CheckoutPage() {
         className="w-full rounded-2xl border border-ink-300 p-3 text-sm outline-none focus:border-brand-500"
       />
 
-      <div className="mt-4 rounded-2xl bg-sand-50 p-4 text-sm">
-        <div className="flex justify-between">
-          <span className="text-ink-500">المنتجات</span>
-          <Price minor={subtotal} locale="ar" />
+      <h2 className="mb-2 mt-5 text-sm font-bold">الفاتورة</h2>
+      <div className="rounded-2xl bg-sand-50 p-4 text-sm">
+        {(invoice?.items ?? cart?.lines.map((l) => ({
+          productId: l.productId,
+          nameAr: l.nameAr,
+          quantity: l.quantity,
+          lineTotalMinor: l.priceMinor * l.quantity,
+        })) ?? []).map((item) => (
+          <div key={item.productId} className="flex justify-between border-b border-white/60 py-1.5">
+            <span className="text-ink-700">
+              {item.nameAr} <span className="text-ink-400">× {item.quantity}</span>
+            </span>
+            <Price minor={item.lineTotalMinor} locale="ar" />
+          </div>
+        ))}
+
+        {invoice?.deliveryLine ? (
+          <div className="flex justify-between border-b border-white/60 py-1.5">
+            <span className="text-ink-700">{invoice.deliveryLine.labelAr}</span>
+            <Price minor={invoice.deliveryLine.amountMinor} locale="ar" />
+          </div>
+        ) : (
+          <div className="flex justify-between py-1.5">
+            <span className="text-ink-500">التوصيل</span>
+            <span className="text-xs text-ink-500">يُحسب حسب المنطقة</span>
+          </div>
+        )}
+
+        {(invoice?.lines ?? []).map((line) => (
+          <div key={line.kind} className="flex justify-between border-b border-white/60 py-1.5">
+            <span className="text-ink-700">{line.labelAr}</span>
+            <Price minor={line.customerMinor} locale="ar" />
+          </div>
+        ))}
+
+        <div className="mt-2 flex justify-between text-base font-black">
+          <span>الإجمالي</span>
+          <Price minor={invoice?.customerTotalMinor ?? subtotal} locale="ar" />
         </div>
-        <div className="mt-1 flex justify-between">
-          <span className="text-ink-500">التوصيل</span>
-          <span className="text-xs text-ink-500">يُحسب حسب المنطقة</span>
-        </div>
+
+        {invoice && invoice.unconfigured.length > 0 ? (
+          <p className="mt-2 text-[10px] text-ink-500">
+            لا تُضاف أي رسوم أخرى: {invoice.unconfigured.length} من أنواع الرسوم غير مُعرّفة في النظام بعد.
+          </p>
+        ) : null}
       </div>
 
       {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
