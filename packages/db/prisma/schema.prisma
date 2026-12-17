@@ -23,6 +23,52 @@ enum UserRole {
   SUPPORT
 }
 
+/// How the seller is registered. Chosen by the seller at registration and never
+/// guessed by the platform: null means they have not chosen yet.
+enum SellerType {
+  BUSINESS
+  INDIVIDUAL
+}
+
+/// Fee kinds the pricing pipeline knows about. A kind with no enabled rule is
+/// reported as unconfigured; nothing invents a rate for it.
+enum FeeKind {
+  PLATFORM_COMMISSION
+  SERVICE_FEE
+  PAYMENT_FEE
+  DELIVERY
+  TAX
+}
+
+enum FeeBorneBy {
+  CUSTOMER
+  SELLER
+  SPLIT
+}
+
+enum FeeAppliesTo {
+  GOODS
+  GOODS_PLUS_DELIVERY
+}
+
+/// What a seller of each type has to provide before they can sell. The list is
+/// data, not code: the owner edits it from the admin console.
+enum VerificationField {
+  NATIONAL_ID
+  COMMERCIAL_REGISTER
+  TAX_CARD
+  BANK_ACCOUNT
+  STORE_FRONT_PHOTO
+  BUSINESS_LICENSE
+}
+
+enum VerificationStatus {
+  MISSING
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum MerchantStatus {
   DRAFT
   PENDING_REVIEW
@@ -198,29 +244,29 @@ enum PayoutAccountStatus {
 // ---------------------------------------------------------------------------
 
 model User {
-  id             String    @id @default(cuid())
-  phone          String    @unique
-  email          String?   @unique
-  passwordHash   String
-  fullName       String
-  role           UserRole  @default(CUSTOMER)
-  isPhoneVerified Boolean  @default(false)
-  isActive       Boolean   @default(true)
-  lastLoginAt    DateTime?
-  failedLoginCount Int     @default(0)
-  lockedUntil    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  deletedAt      DateTime?
+  id               String    @id @default(cuid())
+  phone            String    @unique
+  email            String?   @unique
+  passwordHash     String
+  fullName         String
+  role             UserRole  @default(CUSTOMER)
+  isPhoneVerified  Boolean   @default(false)
+  isActive         Boolean   @default(true)
+  lastLoginAt      DateTime?
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
 
-  addresses          Address[]        @relation("CustomerAddresses")
-  orders             Order[]          @relation("CustomerOrders")
-  merchantMembers    MerchantMember[] @relation("MemberUser")
-  invitedMembers     MerchantMember[] @relation("MemberInvitedBy")
-  driverProfile      Driver?
-  refreshSessions    RefreshSession[]
-  auditLogs          AdminAuditLog[]
-  notifications      Notification[]
+  addresses       Address[]        @relation("CustomerAddresses")
+  orders          Order[]          @relation("CustomerOrders")
+  merchantMembers MerchantMember[] @relation("MemberUser")
+  invitedMembers  MerchantMember[] @relation("MemberInvitedBy")
+  driverProfile   Driver?
+  refreshSessions RefreshSession[]
+  auditLogs       AdminAuditLog[]
+  notifications   Notification[]
 
   @@map("users")
 }
@@ -249,19 +295,19 @@ model RefreshSession {
 // ---------------------------------------------------------------------------
 
 model Governorate {
-  id        String   @id @default(cuid())
-  code      Int      @unique
-  isoCode   String   @unique
-  nameEn    String
-  nameAr    String
-  region    Region
-  isActive  Boolean   @default(true)
+  id         String    @id @default(cuid())
+  code       Int       @unique
+  isoCode    String    @unique
+  nameEn     String
+  nameAr     String
+  region     Region
+  isActive   Boolean   @default(true)
   /// shown to customers in the location picker (the owner decides manually)
-  isVisible Boolean   @default(false)
+  isVisible  Boolean   @default(false)
   /// accepting orders at all
-  isOpen    Boolean   @default(true)
+  isOpen     Boolean   @default(true)
   archivedAt DateTime?
-  createdAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
 
   adminUnits AdminUnit[]
   merchants  Merchant[]
@@ -291,13 +337,13 @@ model AdminUnit {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
-  governorate  Governorate    @relation(fields: [governorateId], references: [id])
-  parent       AdminUnit?     @relation("AdminUnitTree", fields: [parentId], references: [id])
-  children     AdminUnit[]    @relation("AdminUnitTree")
-  addresses    Address[]
-  branches     MerchantBranch[]
-  zones        DeliveryZone[]
-  merchants    Merchant[]
+  governorate Governorate      @relation(fields: [governorateId], references: [id])
+  parent      AdminUnit?       @relation("AdminUnitTree", fields: [parentId], references: [id])
+  children    AdminUnit[]      @relation("AdminUnitTree")
+  addresses   Address[]
+  branches    MerchantBranch[]
+  zones       DeliveryZone[]
+  merchants   Merchant[]
 
   @@unique([governorateId, level, nameEn, parentId])
   @@index([governorateId, level])
@@ -307,25 +353,25 @@ model AdminUnit {
 }
 
 model DeliveryZone {
-  id          String           @id @default(cuid())
-  merchantId  String?
-  nameEn      String
-  nameAr      String
-  type        DeliveryZoneType @default(ADMIN_UNIT)
-  adminUnitId String?
-  polygon     Json?
-  centerLat   Decimal?         @db.Decimal(9, 6)
-  centerLng   Decimal?         @db.Decimal(9, 6)
+  id           String           @id @default(cuid())
+  merchantId   String?
+  nameEn       String
+  nameAr       String
+  type         DeliveryZoneType @default(ADMIN_UNIT)
+  adminUnitId  String?
+  polygon      Json?
+  centerLat    Decimal?         @db.Decimal(9, 6)
+  centerLng    Decimal?         @db.Decimal(9, 6)
   radiusMeters Int?
-  isActive    Boolean          @default(true)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
-  merchant   Merchant?         @relation(fields: [merchantId], references: [id])
-  adminUnit  AdminUnit?        @relation(fields: [adminUnitId], references: [id])
-  feeRules   DeliveryFeeRule[]
-  branches   BranchZone[]
-  orders     Order[]
+  merchant  Merchant?         @relation(fields: [merchantId], references: [id])
+  adminUnit AdminUnit?        @relation(fields: [adminUnitId], references: [id])
+  feeRules  DeliveryFeeRule[]
+  branches  BranchZone[]
+  orders    Order[]
 
   @@index([merchantId])
   @@index([adminUnitId])
@@ -351,21 +397,21 @@ model DeliveryFeeRule {
 }
 
 model Address {
-  id           String   @id @default(cuid())
-  customerId   String
-  adminUnitId  String
-  label        String   @default("Home")
-  street       String
-  building     String?
-  floor        String?
-  apartment    String?
-  landmark     String?
-  lat          Decimal? @db.Decimal(9, 6)
-  lng          Decimal? @db.Decimal(9, 6)
-  phone        String
-  isDefault    Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(cuid())
+  customerId  String
+  adminUnitId String
+  label       String   @default("Home")
+  street      String
+  building    String?
+  floor       String?
+  apartment   String?
+  landmark    String?
+  lat         Decimal? @db.Decimal(9, 6)
+  lng         Decimal? @db.Decimal(9, 6)
+  phone       String
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   customer  User      @relation("CustomerAddresses", fields: [customerId], references: [id], onDelete: Cascade)
   adminUnit AdminUnit @relation(fields: [adminUnitId], references: [id])
@@ -383,32 +429,33 @@ model Address {
 // ---------------------------------------------------------------------------
 
 model Merchant {
-  id                 String         @id @default(cuid())
-  slug               String         @unique
-  legalName          String
-  nameEn             String
-  nameAr             String
-  status             MerchantStatus @default(DRAFT)
-  phone              String
-  email              String?
-  logoUrl            String?
-  coverUrl           String?
-  descriptionAr      String?
-  descriptionEn      String?
-  governorateId      String
-  adminUnitId        String?
-  defaultCommissionBps Int          @default(1000)
-  rating             Decimal?       @db.Decimal(3, 2)
-  ratingCount        Int            @default(0)
-  isVatRegistered    Boolean        @default(false)
-  taxRegistrationNo  String?
-  approvedAt         DateTime?
-  suspendedAt        DateTime?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  id                   String         @id @default(cuid())
+  slug                 String         @unique
+  legalName            String
+  nameEn               String
+  nameAr               String
+  status               MerchantStatus @default(DRAFT)
+  phone                String
+  email                String?
+  logoUrl              String?
+  coverUrl             String?
+  descriptionAr        String?
+  descriptionEn        String?
+  governorateId        String
+  adminUnitId          String?
+  defaultCommissionBps Int            @default(1000)
+  rating               Decimal?       @db.Decimal(3, 2)
+  ratingCount          Int            @default(0)
+  sellerType           SellerType?
+  isVatRegistered      Boolean        @default(false)
+  taxRegistrationNo    String?
+  approvedAt           DateTime?
+  suspendedAt          DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
-  governorate     Governorate      @relation(fields: [governorateId], references: [id])
-  adminUnit       AdminUnit?       @relation(fields: [adminUnitId], references: [id])
+  governorate     Governorate          @relation(fields: [governorateId], references: [id])
+  adminUnit       AdminUnit?           @relation(fields: [adminUnitId], references: [id])
   members         MerchantMember[]
   branches        MerchantBranch[]
   categories      Category[]
@@ -416,6 +463,8 @@ model Merchant {
   orders          Order[]
   deliveryZones   DeliveryZone[]
   commissionRules CommissionRule[]
+  feeRules        FeeRule[]
+  verifications   SellerVerification[]
   balances        MerchantBalance[]
   settlements     Settlement[]
   payoutAccounts  PayoutAccount[]
@@ -430,14 +479,14 @@ model Merchant {
 }
 
 model MerchantMember {
-  id         String       @id @default(cuid())
-  merchantId String
-  userId     String
-  role       MerchantRole @default(STAFF)
-  isActive   Boolean      @default(true)
+  id          String       @id @default(cuid())
+  merchantId  String
+  userId      String
+  role        MerchantRole @default(STAFF)
+  isActive    Boolean      @default(true)
   invitedById String?
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   merchant  Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   user      User     @relation("MemberUser", fields: [userId], references: [id], onDelete: Cascade)
@@ -474,12 +523,12 @@ model MerchantBranch {
 }
 
 model StoreHour {
-  id         String @id @default(cuid())
-  branchId   String
-  dayOfWeek  Int
-  openMinute Int
+  id          String  @id @default(cuid())
+  branchId    String
+  dayOfWeek   Int
+  openMinute  Int
   closeMinute Int
-  isClosed   Boolean @default(false)
+  isClosed    Boolean @default(false)
 
   branch MerchantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -514,36 +563,37 @@ model Category {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  merchant Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
-  children Category[] @relation("CategoryTree")
-  products Product[]
+  merchant        Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  parent          Category?        @relation("CategoryTree", fields: [parentId], references: [id])
+  children        Category[]       @relation("CategoryTree")
+  products        Product[]
   commissionRules CommissionRule[]
+  feeRules        FeeRule[]
 
   @@index([merchantId])
   @@map("categories")
 }
 
 model Product {
-  id            String        @id @default(cuid())
-  merchantId    String
-  categoryId    String?
-  sku           String?
-  nameEn        String
-  nameAr        String
-  descriptionAr String?
-  descriptionEn String?
-  priceMinor    BigInt
+  id             String        @id @default(cuid())
+  merchantId     String
+  categoryId     String?
+  sku            String?
+  nameEn         String
+  nameAr         String
+  descriptionAr  String?
+  descriptionEn  String?
+  priceMinor     BigInt
   compareAtMinor BigInt?
-  currency      String        @default("EGP")
-  imageUrl      String?
-  status        ProductStatus @default(DRAFT)
-  trackStock    Boolean       @default(false)
-  stockQty      Int           @default(0)
-  isActive      Boolean       @default(true)
-  sortOrder     Int           @default(0)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  currency       String        @default("EGP")
+  imageUrl       String?
+  status         ProductStatus @default(DRAFT)
+  trackStock     Boolean       @default(false)
+  stockQty       Int           @default(0)
+  isActive       Boolean       @default(true)
+  sortOrder      Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   merchant       Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   category       Category?       @relation(fields: [categoryId], references: [id])
@@ -574,14 +624,14 @@ model OptionGroup {
 }
 
 model Option {
-  id               String @id @default(cuid())
-  groupId          String
-  nameEn           String
-  nameAr           String
-  priceDeltaMinor  BigInt @default(0)
-  isDefault        Boolean @default(false)
-  isActive         Boolean @default(true)
-  sortOrder        Int    @default(0)
+  id              String  @id @default(cuid())
+  groupId         String
+  nameEn          String
+  nameAr          String
+  priceDeltaMinor BigInt  @default(0)
+  isDefault       Boolean @default(false)
+  isActive        Boolean @default(true)
+  sortOrder       Int     @default(0)
 
   group OptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
@@ -611,43 +661,47 @@ model StockMovement {
 // ---------------------------------------------------------------------------
 
 model Order {
-  id                String        @id @default(cuid())
-  code              String        @unique
-  customerId        String
-  merchantId        String
-  branchId          String
-  addressId         String
-  zoneId            String?
-  status            OrderStatus   @default(AWAITING_MERCHANT)
-  paymentMethod     PaymentMethod @default(CASH_ON_DELIVERY)
-  paymentStatus     PaymentStatus @default(PENDING)
-  currency          String        @default("EGP")
+  id                 String        @id @default(cuid())
+  code               String        @unique
+  customerId         String
+  merchantId         String
+  branchId           String
+  addressId          String
+  zoneId             String?
+  status             OrderStatus   @default(AWAITING_MERCHANT)
+  paymentMethod      PaymentMethod @default(CASH_ON_DELIVERY)
+  paymentStatus      PaymentStatus @default(PENDING)
+  currency           String        @default("EGP")
   itemsSubtotalMinor BigInt
-  deliveryFeeMinor  BigInt        @default(0)
-  discountMinor     BigInt        @default(0)
-  totalMinor        BigInt
-  commissionRateBps Int
-  commissionMinor   BigInt
-  merchantNetMinor  BigInt
-  customerNote      String?
-  idempotencyKey    String?
-  placedAt          DateTime      @default(now())
-  confirmedAt       DateTime?
-  deliveredAt       DateTime?
-  cancelledAt       DateTime?
-  cancelReason      String?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  deliveryFeeMinor   BigInt        @default(0)
+  discountMinor      BigInt        @default(0)
+  totalMinor         BigInt
+  commissionRateBps  Int
+  commissionMinor    BigInt
+  merchantNetMinor   BigInt
+  /// seller type and the full price breakdown at the moment the order was
+  /// placed: later rule changes must never rewrite what a customer agreed to
+  sellerTypeAtOrder  SellerType?
+  pricingSnapshot    Json?
+  customerNote       String?
+  idempotencyKey     String?
+  placedAt           DateTime      @default(now())
+  confirmedAt        DateTime?
+  deliveredAt        DateTime?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
-  customer     User               @relation("CustomerOrders", fields: [customerId], references: [id])
-  merchant     Merchant           @relation(fields: [merchantId], references: [id])
-  branch       MerchantBranch     @relation(fields: [branchId], references: [id])
-  address      Address            @relation(fields: [addressId], references: [id])
-  zone         DeliveryZone?      @relation(fields: [zoneId], references: [id])
-  items        OrderItem[]
-  statusEvents OrderStatusEvent[]
-  payments     Payment[]
-  delivery     Delivery?
+  customer        User               @relation("CustomerOrders", fields: [customerId], references: [id])
+  merchant        Merchant           @relation(fields: [merchantId], references: [id])
+  branch          MerchantBranch     @relation(fields: [branchId], references: [id])
+  address         Address            @relation(fields: [addressId], references: [id])
+  zone            DeliveryZone?      @relation(fields: [zoneId], references: [id])
+  items           OrderItem[]
+  statusEvents    OrderStatusEvent[]
+  payments        Payment[]
+  delivery        Delivery?
   settlementLines SettlementLine[]
 
   @@unique([customerId, idempotencyKey])
@@ -658,7 +712,7 @@ model Order {
 }
 
 model OrderItem {
-  id              String @id @default(cuid())
+  id              String  @id @default(cuid())
   orderId         String
   productId       String?
   nameArSnapshot  String
@@ -677,14 +731,14 @@ model OrderItem {
 }
 
 model OrderStatusEvent {
-  id         String     @id @default(cuid())
+  id         String       @id @default(cuid())
   orderId    String
   fromStatus OrderStatus?
   toStatus   OrderStatus
   actorType  ActorType
   actorId    String?
   note       String?
-  createdAt  DateTime   @default(now())
+  createdAt  DateTime     @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -703,25 +757,25 @@ model Driver {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  governorate Governorate  @relation(fields: [governorateId], references: [id])
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  governorate Governorate @relation(fields: [governorateId], references: [id])
   deliveries  Delivery[]
 
   @@map("drivers")
 }
 
 model Delivery {
-  id                  String         @id @default(cuid())
-  orderId             String         @unique
-  driverId            String?
-  status              DeliveryStatus @default(UNASSIGNED)
-  cashCollectedMinor  BigInt         @default(0)
-  assignedAt          DateTime?
-  pickedUpAt          DateTime?
-  deliveredAt         DateTime?
-  codReconciledAt     DateTime?
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
+  id                 String         @id @default(cuid())
+  orderId            String         @unique
+  driverId           String?
+  status             DeliveryStatus @default(UNASSIGNED)
+  cashCollectedMinor BigInt         @default(0)
+  assignedAt         DateTime?
+  pickedUpAt         DateTime?
+  deliveredAt        DateTime?
+  codReconciledAt    DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   order  Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   driver Driver? @relation(fields: [driverId], references: [id])
@@ -756,19 +810,19 @@ model OutboxEvent {
 // ---------------------------------------------------------------------------
 
 model CommissionRule {
-  id            String           @id @default(cuid())
+  id            String          @id @default(cuid())
   scope         CommissionScope
   merchantId    String?
   categoryId    String?
   rateBps       Int
-  fixedFeeMinor BigInt           @default(0)
-  basis         CommissionBasis  @default(GOODS_SUBTOTAL)
+  fixedFeeMinor BigInt          @default(0)
+  basis         CommissionBasis @default(GOODS_SUBTOTAL)
   minFeeMinor   BigInt?
   maxFeeMinor   BigInt?
-  effectiveFrom DateTime         @default(now())
+  effectiveFrom DateTime        @default(now())
   effectiveTo   DateTime?
   createdById   String?
-  createdAt     DateTime         @default(now())
+  createdAt     DateTime        @default(now())
 
   merchant Merchant? @relation(fields: [merchantId], references: [id])
   category Category? @relation(fields: [categoryId], references: [id])
@@ -779,15 +833,15 @@ model CommissionRule {
 }
 
 model LedgerAccount {
-  id          String            @id @default(cuid())
-  key         String            @unique
-  type        LedgerAccountType
-  merchantId  String?
-  driverId    String?
-  currency    String            @default("EGP")
-  balanceMinor BigInt          @default(0)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id           String            @id @default(cuid())
+  key          String            @unique
+  type         LedgerAccountType
+  merchantId   String?
+  driverId     String?
+  currency     String            @default("EGP")
+  balanceMinor BigInt            @default(0)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   merchant Merchant?    @relation(fields: [merchantId], references: [id])
   lines    LedgerLine[]
@@ -798,14 +852,14 @@ model LedgerAccount {
 }
 
 model JournalEntry {
-  id         String   @id @default(cuid())
-  kind       String
-  sourceType String
-  sourceId   String
-  merchantId String?
-  memo       String
-  occurredAt DateTime
-  createdAt  DateTime @default(now())
+  id          String   @id @default(cuid())
+  kind        String
+  sourceType  String
+  sourceId    String
+  merchantId  String?
+  memo        String
+  occurredAt  DateTime
+  createdAt   DateTime @default(now())
   createdById String?
 
   merchant Merchant?    @relation(fields: [merchantId], references: [id])
@@ -837,16 +891,16 @@ model LedgerLine {
 }
 
 model MerchantBalance {
-  id                     String   @id @default(cuid())
-  merchantId             String
-  currency               String   @default("EGP")
-  availableMinor         BigInt   @default(0)
-  pendingMinor           BigInt   @default(0)
-  lifetimeGrossMinor     BigInt   @default(0)
-  lifetimeCommissionMinor BigInt  @default(0)
-  lifetimeSettledMinor   BigInt   @default(0)
-  lastEntryAt            DateTime?
-  updatedAt              DateTime @updatedAt
+  id                      String    @id @default(cuid())
+  merchantId              String
+  currency                String    @default("EGP")
+  availableMinor          BigInt    @default(0)
+  pendingMinor            BigInt    @default(0)
+  lifetimeGrossMinor      BigInt    @default(0)
+  lifetimeCommissionMinor BigInt    @default(0)
+  lifetimeSettledMinor    BigInt    @default(0)
+  lastEntryAt             DateTime?
+  updatedAt               DateTime  @updatedAt
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
 
@@ -855,26 +909,26 @@ model MerchantBalance {
 }
 
 model Settlement {
-  id              String           @id @default(cuid())
-  code            String           @unique
-  merchantId      String
-  currency        String           @default("EGP")
-  periodStart     DateTime
-  periodEnd       DateTime
-  grossMinor      BigInt
-  commissionMinor BigInt
-  adjustmentsMinor BigInt          @default(0)
-  netMinor        BigInt
-  orderCount      Int              @default(0)
-  status          SettlementStatus @default(DRAFT)
-  payoutAccountId String?
-  approvedById    String?
-  approvedAt      DateTime?
-  paidAt          DateTime?
-  payoutReference String?
-  notes           String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id               String           @id @default(cuid())
+  code             String           @unique
+  merchantId       String
+  currency         String           @default("EGP")
+  periodStart      DateTime
+  periodEnd        DateTime
+  grossMinor       BigInt
+  commissionMinor  BigInt
+  adjustmentsMinor BigInt           @default(0)
+  netMinor         BigInt
+  orderCount       Int              @default(0)
+  status           SettlementStatus @default(DRAFT)
+  payoutAccountId  String?
+  approvedById     String?
+  approvedAt       DateTime?
+  paidAt           DateTime?
+  payoutReference  String?
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   merchant Merchant         @relation(fields: [merchantId], references: [id])
   lines    SettlementLine[]
@@ -885,7 +939,7 @@ model Settlement {
 }
 
 model SettlementLine {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   settlementId   String
   orderId        String?
   journalEntryId String?
@@ -900,16 +954,16 @@ model SettlementLine {
 }
 
 model PayoutAccount {
-  id             String             @id @default(cuid())
-  merchantId     String
-  bankName       String
-  accountHolder  String
+  id                  String              @id @default(cuid())
+  merchantId          String
+  bankName            String
+  accountHolder       String
   accountNumberMasked String
-  ibanMasked     String?
-  status         PayoutAccountStatus @default(PENDING_VERIFICATION)
-  createdById    String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  ibanMasked          String?
+  status              PayoutAccountStatus @default(PENDING_VERIFICATION)
+  createdById         String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
 
@@ -946,19 +1000,19 @@ model Payment {
 // One row per inbound webhook delivery, including rejected and duplicate ones.
 // `fingerprint` is unique: that is the replay and retry guard.
 model PaymentWebhookEvent {
-  id             String                  @id @default(cuid())
-  provider       WebhookProvider         @default(KASHIER)
-  fingerprint    String                  @unique
+  id              String                  @id @default(cuid())
+  provider        WebhookProvider         @default(KASHIER)
+  fingerprint     String                  @unique
   providerEventId String?
-  signatureValid Boolean                 @default(false)
-  status         WebhookProcessingStatus @default(RECEIVED)
-  payload        Json
-  headers        Json?
-  sourceIp       String?
-  attemptCount   Int                     @default(1)
+  signatureValid  Boolean                 @default(false)
+  status          WebhookProcessingStatus @default(RECEIVED)
+  payload         Json
+  headers         Json?
+  sourceIp        String?
+  attemptCount    Int                     @default(1)
   processingError String?
-  receivedAt     DateTime                @default(now())
-  processedAt    DateTime?
+  receivedAt      DateTime                @default(now())
+  processedAt     DateTime?
 
   @@index([status, receivedAt])
   @@map("payment_webhook_events")
@@ -1038,18 +1092,18 @@ model StaffSession {
 }
 
 model AdminAuditLog {
-  id         String   @id @default(cuid())
-  actorId    String?
+  id           String   @id @default(cuid())
+  actorId      String?
   /// set when the actor is a staff account rather than the owner
   actorStaffId String?
-  actorEmail String?
-  action     String
-  entityType String
-  entityId   String?
-  before     Json?
-  after      Json?
-  ip         String?
-  createdAt  DateTime @default(now())
+  actorEmail   String?
+  action       String
+  entityType   String
+  entityId     String?
+  before       Json?
+  after        Json?
+  ip           String?
+  createdAt    DateTime @default(now())
 
   actor User? @relation(fields: [actorId], references: [id])
 
@@ -1080,4 +1134,71 @@ model PlatformSetting {
   value     Json
   updatedAt DateTime @updatedAt
   updatedBy String?
+}
+
+/// A fee or tax rate. Every row starts disabled: the platform ships with no
+/// rates at all, and the admin console shows each kind as "not configured"
+/// until the owner enters a real one.
+model FeeRule {
+  id               String       @id @default(cuid())
+  kind             FeeKind
+  labelAr          String
+  merchantId       String?
+  categoryId       String?
+  sellerType       SellerType?
+  rateBps          Int?
+  fixedMinor       BigInt?
+  borneBy          FeeBorneBy   @default(SELLER)
+  customerShareBps Int?
+  appliesTo        FeeAppliesTo @default(GOODS)
+  isEnabled        Boolean      @default(false)
+  effectiveFrom    DateTime     @default(now())
+  effectiveTo      DateTime?
+  notesAr          String?
+  createdById      String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  merchant Merchant? @relation(fields: [merchantId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  @@index([kind, isEnabled, effectiveFrom])
+  @@index([merchantId])
+  @@map("fee_rules")
+}
+
+/// Which documents a BUSINESS or an INDIVIDUAL seller must provide.
+model SellerVerificationRequirement {
+  id         String            @id @default(cuid())
+  sellerType SellerType
+  field      VerificationField
+  labelAr    String
+  labelEn    String
+  isRequired Boolean           @default(true)
+  sortOrder  Int               @default(0)
+  isActive   Boolean           @default(true)
+
+  @@unique([sellerType, field])
+  @@map("seller_verification_requirements")
+}
+
+/// What a specific seller has actually submitted, and its review state.
+model SellerVerification {
+  id          String             @id @default(cuid())
+  merchantId  String
+  field       VerificationField
+  status      VerificationStatus @default(MISSING)
+  value       String?
+  documentUrl String?
+  note        String?
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, field])
+  @@map("seller_verifications")
 }

@@ -474,6 +474,115 @@ async function main() {
   const ownerRows = (auditAfter.body ?? []).filter((row) => row.actorKind === "owner");
   check("owner actions are recorded as the owner", ownerRows.length > 0, String(ownerRows.length));
 
+  console.log("\n12. fees and taxes: nothing is invented");
+  const feeSheet = await call("GET", "/admin/fee-rules", { token: adminToken, expectStatus: 200 });
+  const feeKinds = feeSheet.body?.kinds ?? [];
+  check("the rate sheet lists every fee kind", feeKinds.length === 5, String(feeKinds.length));
+  check(
+    "no rate ships configured",
+    feeKinds.every((k) => k.configured === false && (k.rules ?? []).length === 0),
+    JSON.stringify(feeKinds.map((k) => [k.kind, k.configured])),
+  );
+
+  const merchantLogin = await call("POST", "/auth/login", { body: { phone: "+201000000001", password: "Passw0rd!23" }, expectStatus: 201 });
+  const merchantToken = merchantLogin.body?.accessToken;
+  const emptyPreview = await call("GET", "/merchant/pricing-preview?itemsSubtotalMinor=10000&deliveryFeeMinor=1500", {
+    token: merchantToken,
+    expectStatus: 200,
+  });
+  check(
+    "with no rules, the preview adds no fee and invents no tax",
+    (emptyPreview.body?.lines ?? []).length === 0,
+    JSON.stringify(emptyPreview.body?.lines ?? []),
+  );
+  check(
+    "the customer total is the goods plus delivery, nothing added",
+    emptyPreview.body?.customerTotalMinor === 11500,
+    String(emptyPreview.body?.customerTotalMinor),
+  );
+  check(
+    "tax and commission are reported as unconfigured, not as zero",
+    (emptyPreview.body?.unconfigured ?? []).includes("TAX") &&
+      (emptyPreview.body?.unconfigured ?? []).includes("PLATFORM_COMMISSION"),
+    JSON.stringify(emptyPreview.body?.unconfigured ?? []),
+  );
+  const unconfiguredKinds = (emptyPreview.body?.kinds ?? []).filter((k) => k.configured === false);
+  check(
+    "the console is told which kinds have no rate",
+    unconfiguredKinds.length === 4 && !(emptyPreview.body?.unconfigured ?? []).includes("PAYMENT_FEE"),
+    JSON.stringify(emptyPreview.body?.unconfigured ?? []),
+  );
+
+  // a real tax rule, entered by the owner, and what it does to the invoice
+  const taxRule = await call("POST", "/admin/fee-rules", {
+    token: adminToken,
+    body: { kind: "TAX", labelAr: "ضريبة القيمة المضافة", rateBps: 1400, borneBy: "CUSTOMER", isEnabled: true },
+    expectStatus: 201,
+  });
+  check("the owner can enter a tax rule", typeof taxRule.body?.id === "string", JSON.stringify(taxRule.body ?? {}));
+  const taxedPreview = await call("GET", "/merchant/pricing-preview?itemsSubtotalMinor=10000&deliveryFeeMinor=1500", {
+    token: merchantToken,
+    expectStatus: 200,
+  });
+  const taxLine = (taxedPreview.body?.lines ?? []).find((l) => l.kind === "TAX");
+  check("a configured tax appears as its own line", taxLine?.amountMinor === 1400, JSON.stringify(taxLine ?? {}));
+  check(
+    "the customer total includes it exactly once",
+    taxedPreview.body?.customerTotalMinor === 12900,
+    String(taxedPreview.body?.customerTotalMinor),
+  );
+
+  // rounding: per line, then summed
+  const rounding = await call("GET", "/merchant/pricing-preview?itemsSubtotalMinor=3333", {
+    token: merchantToken,
+    expectStatus: 200,
+  });
+  const roundingLine = (rounding.body?.lines ?? []).find((l) => l.kind === "TAX");
+  check(
+    "each line is rounded before the sum (3333 * 14% = 466.62 -> 467)",
+    roundingLine?.amountMinor === 467 && rounding.body?.customerTotalMinor === 3800,
+    JSON.stringify({ line: roundingLine?.amountMinor, total: rounding.body?.customerTotalMinor }),
+  );
+
+  // the electronic payment fee exists only for electronic payments
+  await call("POST", "/admin/fee-rules", {
+    token: adminToken,
+    body: { kind: "PAYMENT_FEE", labelAr: "رسوم الدفع الإلكتروني", rateBps: 250, borneBy: "SELLER", isEnabled: true },
+    expectStatus: 201,
+  });
+  const codPreview = await call("GET", "/merchant/pricing-preview?itemsSubtotalMinor=10000&paymentMethod=CASH_ON_DELIVERY", {
+    token: merchantToken,
+    expectStatus: 200,
+  });
+  check(
+    "cash on delivery carries no electronic payment fee",
+    !(codPreview.body?.lines ?? []).some((l) => l.kind === "PAYMENT_FEE"),
+    JSON.stringify((codPreview.body?.lines ?? []).map((l) => l.kind)),
+  );
+  const cardPreview = await call("GET", "/merchant/pricing-preview?itemsSubtotalMinor=10000&paymentMethod=KASHIER_CARD", {
+    token: merchantToken,
+    expectStatus: 200,
+  });
+  const paymentLine = (cardPreview.body?.lines ?? []).find((l) => l.kind === "PAYMENT_FEE");
+  check(
+    "a card payment carries it",
+    paymentLine?.amountMinor === 250 && paymentLine?.sellerMinor === 250 && paymentLine?.customerMinor === 0,
+    JSON.stringify(paymentLine ?? {}),
+  );
+
+  // turning the tax off puts the invoice back to no tax line
+  await call("PATCH", `/admin/fee-rules/${taxRule.body.id}`, { token: adminToken, body: { isEnabled: false }, expectStatus: 200 });
+  const untaxed = await call("GET", "/merchant/pricing-preview?itemsSubtotalMinor=10000&deliveryFeeMinor=1500", {
+    token: merchantToken,
+    expectStatus: 200,
+  });
+  check(
+    "disabling the tax removes the line rather than zeroing it",
+    !(untaxed.body?.lines ?? []).some((l) => l.kind === "TAX") &&
+      (untaxed.body?.unconfigured ?? []).includes("TAX"),
+    JSON.stringify({ lines: (untaxed.body?.lines ?? []).map((l) => l.kind), unconfigured: untaxed.body?.unconfigured }),
+  );
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);

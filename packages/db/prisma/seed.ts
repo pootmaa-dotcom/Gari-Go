@@ -470,6 +470,43 @@ async function main() {
     }
   }
 
+  // Seller types are chosen by the seller at registration; the demo merchants
+  // are businesses because that is what their paperwork says. Nothing is
+  // inferred for a real seller: the column stays null until they pick.
+  await prisma.merchant.updateMany({ where: { slug: "sohag-fresh-market" }, data: { sellerType: "BUSINESS" } });
+  await prisma.merchant.updateMany({ where: { slug: "manshaa-pharmacy" }, data: { sellerType: "BUSINESS" } });
+
+  // What each kind of seller has to hand over before they can sell. This is
+  // data: the owner edits it from the console, and changing it changes the
+  // registration flow without a deploy.
+  console.log("seeding seller requirements...");
+  const requirementSeeds: Array<[string, string, string, string, number]> = [
+    ["BUSINESS", "COMMERCIAL_REGISTER", "السجل التجاري", "Commercial register", 1],
+    ["BUSINESS", "TAX_CARD", "البطاقة الضريبية", "Tax card", 2],
+    ["BUSINESS", "NATIONAL_ID", "بطاقة الرقم القومي للمالك", "Owner national ID", 3],
+    ["BUSINESS", "BANK_ACCOUNT", "حساب بنكي باسم النشاط", "Business bank account", 4],
+    ["INDIVIDUAL", "NATIONAL_ID", "بطاقة الرقم القومي", "National ID", 1],
+    ["INDIVIDUAL", "BANK_ACCOUNT", "حساب بنكي أو محفظة باسمك", "Bank account or wallet", 2],
+  ];
+  for (const [sellerType, field, labelAr, labelEn, sortOrder] of requirementSeeds) {
+    await prisma.sellerVerificationRequirement.upsert({
+      where: { sellerType_field: { sellerType: sellerType as never, field: field as never } },
+      update: { labelAr, labelEn, sortOrder, isActive: true },
+      create: {
+        sellerType: sellerType as never,
+        field: field as never,
+        labelAr,
+        labelEn,
+        sortOrder,
+        isRequired: true,
+        isActive: true,
+      },
+    });
+  }
+
+  // No fee or tax rule is seeded on purpose. Every rate in this system is a
+  // number the owner types in; a shipped default would be an invented rate.
+
   console.log("seed complete");
 }
 

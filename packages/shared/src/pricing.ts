@@ -137,8 +137,12 @@ export function computePriceBreakdown(input: PriceBreakdownInput): PriceBreakdow
     });
   }
 
+  // The delivery fee the merchant charges for the address is part of what the
+  // customer pays whether or not the platform has a delivery pricing rule.
   const customerTotalMinor =
-    input.itemsSubtotalMinor + lines.reduce((sum, line) => sum + line.customerMinor, 0);
+    input.itemsSubtotalMinor +
+    input.deliveryFeeMinor +
+    lines.reduce((sum, line) => sum + line.customerMinor, 0);
 
   // What the seller keeps: goods, minus the seller-borne part of every line.
   // Delivery collected from the customer is not the seller's money.
