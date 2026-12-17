@@ -387,6 +387,89 @@ async function main() {
     create: { key: "platform.name", value: { en: "Gari Go", ar: "جاري جو" } },
   });
 
+  // A few demo orders so the console and the merchant screen have something to
+  // show on a fresh install. They are demo data, not test residue: three orders
+  // in flight, none delivered, so no money is owed and no ledger entry exists
+  // for them yet. The smoke test's own rows are wiped by the reset in
+  // scripts/verify.sh, which is why this block lives here and not there.
+  console.log("seeding demo orders...");
+  const demoCustomer = await prisma.user.findUnique({ where: { phone: "+201200000001" } });
+  const demoAddress = demoCustomer
+    ? await prisma.address.findFirst({ where: { customerId: demoCustomer.id } })
+    : null;
+  if (demoCustomer && demoAddress) {
+    const demoOrders: Array<{
+      code: string;
+      merchantIndex: number;
+      status: "AWAITING_MERCHANT" | "CONFIRMED" | "OUT_FOR_DELIVERY";
+      lines: Array<{ sku: string; quantity: number }>;
+      note?: string;
+    }> = [
+      { code: "GG-1001", merchantIndex: 0, status: "AWAITING_MERCHANT", lines: [{ sku: "FR-001", quantity: 2 }, { sku: "FR-003", quantity: 1 }] },
+      { code: "GG-1002", merchantIndex: 0, status: "OUT_FOR_DELIVERY", lines: [{ sku: "FR-002", quantity: 3 }], note: "اتصل قبل الوصول" },
+      { code: "GG-1003", merchantIndex: 1, status: "CONFIRMED", lines: [{ sku: "PH-001", quantity: 1 }, { sku: "PH-002", quantity: 1 }] },
+    ];
+
+    for (const demo of demoOrders) {
+      const existing = await prisma.order.findUnique({ where: { code: demo.code } });
+      if (existing) continue;
+      const merchantId = merchantIds[demo.merchantIndex]!;
+      const branch = await prisma.merchantBranch.findFirst({ where: { merchantId } });
+      const zone = await prisma.deliveryZone.findFirst({ where: { merchantId } });
+      const products = await prisma.product.findMany({ where: { merchantId, sku: { in: demo.lines.map((l) => l.sku) } } });
+      if (!branch || products.length === 0) continue;
+
+      const lines = demo.lines
+        .map((line) => {
+          const product = products.find((p) => p.sku === line.sku);
+          if (!product) return null;
+          return {
+            productId: product.id,
+            nameArSnapshot: product.nameAr,
+            nameEnSnapshot: product.nameEn,
+            unitPriceMinor: product.priceMinor,
+            quantity: line.quantity,
+            lineTotalMinor: product.priceMinor * BigInt(line.quantity),
+          };
+        })
+        .filter((line): line is NonNullable<typeof line> => line !== null);
+
+      const subtotal = lines.reduce((sum, line) => sum + line.lineTotalMinor, 0n);
+      const deliveryFeeMinor = subtotal >= 20000n ? 0n : 1500n;
+      const commissionBps = 1000;
+      const commissionMinor = (subtotal * BigInt(commissionBps)) / 10000n;
+
+      await prisma.order.create({
+        data: {
+          code: demo.code,
+          customerId: demoCustomer.id,
+          merchantId,
+          branchId: branch.id,
+          addressId: demoAddress.id,
+          zoneId: zone?.id ?? null,
+          status: demo.status,
+          itemsSubtotalMinor: subtotal,
+          deliveryFeeMinor,
+          totalMinor: subtotal + deliveryFeeMinor,
+          commissionRateBps: commissionBps,
+          commissionMinor,
+          merchantNetMinor: subtotal - commissionMinor,
+          customerNote: demo.note ?? null,
+          confirmedAt: demo.status === "AWAITING_MERCHANT" ? null : new Date(),
+          items: { create: lines },
+          statusEvents: {
+            create: [
+              { toStatus: "AWAITING_MERCHANT", actorType: "CUSTOMER", actorId: demoCustomer.id, note: "تم استلام الطلب" },
+              ...(demo.status === "AWAITING_MERCHANT"
+                ? []
+                : [{ toStatus: demo.status, actorType: "MERCHANT" as const, note: null }]),
+            ],
+          },
+        },
+      });
+    }
+  }
+
   console.log("seed complete");
 }
 

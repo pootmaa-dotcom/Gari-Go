@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from "@nestjs/common";
-import { CurrentUser, type AuthUser } from "../../common/context";
+import { CurrentUser, auditActor, type AuthUser } from "../../common/context";
 import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { AuditService } from "../../common/audit.service";
 import { GeoService } from "./geo.service";
@@ -36,7 +36,7 @@ export class AdminGeoController {
       isOpen: body.isOpen !== false,
     });
     await this.audit.record({
-      actorId: user.userId,
+      ...auditActor(user),
       action: "GEO_UNIT_CREATED",
       entityType: "admin_unit",
       entityId: created.id,
@@ -56,7 +56,7 @@ export class AdminGeoController {
       archived: body.archived === undefined ? undefined : body.archived === true,
     });
     await this.audit.record({
-      actorId: user.userId,
+      ...auditActor(user),
       action: "GEO_UNIT_UPDATED",
       entityType: "admin_unit",
       entityId: id,
@@ -76,7 +76,7 @@ export class AdminGeoController {
       isOpen: body.isOpen === undefined ? undefined : body.isOpen === true,
     });
     await this.audit.record({
-      actorId: user.userId,
+      ...auditActor(user),
       action: "GOVERNORATE_UPDATED",
       entityType: "governorate",
       entityId: String(code),

@@ -30,3 +30,23 @@ export interface RequestWithUser {
   method: string;
   url: string;
 }
+
+/**
+ * Who performed an admin action, taken from the verified token only. Request
+ * bodies are never consulted, so an actor cannot be forged by the caller.
+ */
+export function auditActor(user: AuthUser): {
+  actorId: string | null;
+  actorStaffId: string | null;
+  actorEmail: string | null;
+} {
+  // A staff account has no users row, so the owner column stays empty for
+  // staff: putting a staff id there breaks the foreign key and the audit row is
+  // silently lost, which is how every staff action ended up attributed to a
+  // generic label.
+  return {
+    actorId: user.staffId ? null : user.userId,
+    actorStaffId: user.staffId ?? null,
+    actorEmail: user.email ?? null,
+  };
+}

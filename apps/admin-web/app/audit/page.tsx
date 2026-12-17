@@ -53,7 +53,7 @@ export default function AuditPage() {
               </div>
               <p className="mt-0.5 text-[11px] text-ink-500">
                 {row.actorName}
-                {row.actorEmail ? ` · ${row.actorEmail}` : ""} · {row.entityType}
+                {row.actorEmail && row.actorEmail !== row.actorName ? ` · ${row.actorEmail}` : ""} · {row.entityType}
               </p>
             </div>
           ))

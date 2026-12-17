@@ -61,7 +61,13 @@ export default function OrdersPage() {
               </span>
             </div>
             <p className="text-[11px] text-ink-500">
-              {order.merchant} · {order.itemCount} عنصر · عمولة <Price minor={order.commissionMinor} locale="ar" />
+              {order.merchant} · {order.itemCount} عنصر
+              {order.commissionMinor === null ? null : (
+                <>
+                  {" · عمولة "}
+                  <Price minor={order.commissionMinor} locale="ar" />
+                </>
+              )}
             </p>
             <div className="mt-1 flex items-center justify-between">
               <Price minor={order.totalMinor} locale="ar" />

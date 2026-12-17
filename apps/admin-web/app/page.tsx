@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Price } from "@gari-go/ui-web";
-import { STATUS_AR, apiFetch, type AdminOrder, type Overview } from "@/lib/api";
+import { STATUS_AR, apiFetch, readSession, type AdminOrder, type Overview } from "@/lib/api";
+import { can } from "@/lib/permissions";
 import { Shell } from "@/components/shell";
 
 export default function DashboardPage() {
   const [overview, setOverview] = useState<Overview | null>(null);
+  const showMoney = can(readSession(), "FINANCE_VIEW");
   const [orders, setOrders] = useState<AdminOrder[]>([]);
 
   useEffect(() => {
@@ -24,14 +26,18 @@ export default function DashboardPage() {
           <p className="text-[11px] text-ink-500">إجمالي الطلبات</p>
           <p className="text-xl font-black">{overview?.orders ?? "—"}</p>
         </div>
-        <div className="rounded-2xl bg-white p-3 shadow-card">
-          <p className="text-[11px] text-ink-500">مبيعات مسلّمة</p>
-          <Price minor={overview?.deliveredGmvMinor ?? 0} locale="ar" />
-        </div>
-        <div className="rounded-2xl bg-white p-3 shadow-card">
-          <p className="text-[11px] text-ink-500">عمولة المنصة</p>
-          <Price minor={overview?.commissionMinor ?? 0} locale="ar" />
-        </div>
+        {showMoney ? (
+          <>
+            <div className="rounded-2xl bg-white p-3 shadow-card">
+              <p className="text-[11px] text-ink-500">مبيعات مسلّمة</p>
+              <Price minor={overview?.deliveredGmvMinor ?? 0} locale="ar" />
+            </div>
+            <div className="rounded-2xl bg-white p-3 shadow-card">
+              <p className="text-[11px] text-ink-500">عمولة المنصة</p>
+              <Price minor={overview?.commissionMinor ?? 0} locale="ar" />
+            </div>
+          </>
+        ) : null}
       </div>
 
       <h3 className="mb-2 mt-5 text-sm font-bold">أحدث الطلبات</h3>

@@ -393,6 +393,87 @@ async function main() {
   check("staff creation is in the audit trail", actions.includes("STAFF_CREATED"), actions.slice(0, 6).join(","));
   check("role changes are in the audit trail", actions.includes("ROLE_PERMISSIONS_CHANGED") || actions.includes("ROLE_CREATED"), actions.slice(0, 8).join(","));
 
+  console.log("\n11. money is finance-only, and the audit names a real person");
+  const clerk2Email = `clerk2-${Date.now()}@garigo.test`;
+  await call("POST", "/admin/staff", {
+    token: adminToken,
+    body: { email: clerk2Email, fullName: "Smoke Clerk Two", password: "Passw0rd!23", roleId: clerkRole?.id },
+    expectStatus: 201,
+  });
+  const clerk2 = await call("POST", "/auth/staff/login", { body: { email: clerk2Email, password: "Passw0rd!23" }, expectStatus: 201 });
+  const clerk2Token = clerk2.body?.accessToken;
+
+  const clerkOverview = await call("GET", "/admin/overview", { token: clerk2Token, expectStatus: 200 });
+  const overviewBody = clerkOverview.body ?? {};
+  check(
+    "an orders-only account gets no revenue figures on the overview",
+    overviewBody.moneyVisible === false &&
+      overviewBody.commissionMinor === undefined &&
+      overviewBody.deliveredGmvMinor === undefined,
+    JSON.stringify(overviewBody),
+  );
+  check(
+    "the overview still gives an orders-only account the counts it may see",
+    typeof overviewBody.orders === "number" && typeof overviewBody.activeMerchants === "number",
+    JSON.stringify(overviewBody),
+  );
+
+  const clerkSettlements = await call("GET", "/admin/settlements", { token: clerk2Token });
+  check("orders clerk is refused on payouts", clerkSettlements.status === 403, String(clerkSettlements.status));
+
+  const clerkOrdersMoney = await call("GET", "/admin/orders", { token: clerk2Token, expectStatus: 200 });
+  const rowsWithMoney = (clerkOrdersMoney.body ?? []).filter((row) => row.commissionMinor !== null);
+  check(
+    "no order row carries the platform cut for an orders-only account",
+    rowsWithMoney.length === 0,
+    `${rowsWithMoney.length} of ${(clerkOrdersMoney.body ?? []).length}`,
+  );
+
+  const ownerOverview = await call("GET", "/admin/overview", { token: adminToken, expectStatus: 200 });
+  check(
+    "the owner still sees the money",
+    ownerOverview.body?.moneyVisible === true && typeof ownerOverview.body?.commissionMinor === "number",
+    JSON.stringify(ownerOverview.body),
+  );
+
+  // the actor is taken from the token, not from the request body.
+  // HR may only hand out permissions it holds itself, so it makes its own
+  // narrow role first - which is also the escalation rule working.
+  const hrOwnRole = await call("POST", "/admin/roles", {
+    token: hrLogin.body?.accessToken,
+    body: { key: `hr-own-${Date.now()}`, nameAr: "موظف موارد بشرية", permissions: ["STAFF_MANAGE", "ORDERS_VIEW"] },
+    expectStatus: 201,
+  });
+  const forged = await call("POST", "/admin/staff", {
+    token: hrLogin.body?.accessToken,
+    body: {
+      email: `forged-${Date.now()}@garigo.test`,
+      fullName: "Forged Actor",
+      password: "Passw0rd!23",
+      roleId: hrOwnRole.body?.id,
+      actorEmail: "someone-else@garigo.test",
+      actorStaffId: "not-a-real-staff-id",
+      actorId: "not-a-real-user-id",
+    },
+    expectStatus: 201,
+  });
+  const auditAfter = await call("GET", "/admin/audit", { token: adminToken, expectStatus: 200 });
+  const forgedRow = (auditAfter.body ?? []).find(
+    (row) => row.action === "STAFF_CREATED" && row.entityId === forged.body?.id,
+  );
+  check(
+    "the audit names the staff member who did it, not a generic label",
+    forgedRow?.actorEmail === hrEmail && forgedRow?.actorKind === "staff",
+    JSON.stringify(forgedRow ?? {}).slice(0, 240),
+  );
+  check(
+    "an actor cannot be forged through the request body",
+    (auditAfter.body ?? []).every((row) => row.actorEmail !== "someone-else@garigo.test"),
+    "found a forged actor in the trail",
+  );
+  const ownerRows = (auditAfter.body ?? []).filter((row) => row.actorKind === "owner");
+  check("owner actions are recorded as the owner", ownerRows.length > 0, String(ownerRows.length));
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);

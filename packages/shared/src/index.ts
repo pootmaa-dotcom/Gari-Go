@@ -2,6 +2,7 @@ export * from "./money";
 export * from "./geo";
 export * from "./enums";
 export * from "./commission";
+export * from "./pricing";
 export * from "./ledger";
 export * from "./order-state";
 export * from "./api-client";

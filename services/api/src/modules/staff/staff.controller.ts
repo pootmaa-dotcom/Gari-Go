@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
-import { CurrentUser, Public, type AuthUser } from "../../common/context";
+import { CurrentUser, Public, auditActor, type AuthUser } from "../../common/context";
 import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { AuditService } from "../../common/audit.service";
 import { StaffService } from "./staff.service";
@@ -40,7 +40,7 @@ export class StaffAdminController {
   async create(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
     const created = await this.staff.create(user, body);
     await this.audit.record({
-      actorId: user.staffId ? null : user.userId,
+      ...auditActor(user),
       actorStaffId: user.staffId ?? null,
       actorEmail: user.email ?? null,
       action: "STAFF_CREATED",
@@ -56,7 +56,7 @@ export class StaffAdminController {
   async update(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() body: Record<string, unknown>) {
     const updated = await this.staff.update(user, id, body);
     await this.audit.record({
-      actorId: user.staffId ? null : user.userId,
+      ...auditActor(user),
       actorStaffId: user.staffId ?? null,
       actorEmail: user.email ?? null,
       action: body.isActive === false ? "STAFF_DEACTIVATED" : "STAFF_UPDATED",
@@ -78,7 +78,7 @@ export class StaffAdminController {
   async createRole(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
     const created = await this.staff.createRole(user, body);
     await this.audit.record({
-      actorId: user.staffId ? null : user.userId,
+      ...auditActor(user),
       actorStaffId: user.staffId ?? null,
       actorEmail: user.email ?? null,
       action: "ROLE_CREATED",
@@ -94,7 +94,7 @@ export class StaffAdminController {
   async updateRole(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() body: Record<string, unknown>) {
     const updated = await this.staff.updateRole(user, id, body);
     await this.audit.record({
-      actorId: user.staffId ? null : user.userId,
+      ...auditActor(user),
       actorStaffId: user.staffId ?? null,
       actorEmail: user.email ?? null,
       action: "ROLE_PERMISSIONS_CHANGED",

@@ -275,7 +275,10 @@ export class StaffService {
       action: row.action,
       entityType: row.entityType,
       entityId: row.entityId,
-      actorName: row.actor?.fullName ?? row.actorEmail ?? "النظام",
+      // The specific person, never a generic label: staff email, then owner
+      // name, then the system itself for rows no person drove.
+      actorName: row.actorEmail ?? row.actor?.fullName ?? "النظام",
+      actorKind: row.actorStaffId ? "staff" : row.actorId ? "owner" : "system",
       actorEmail: row.actorEmail,
       createdAt: row.createdAt.toISOString(),
       after: row.after,

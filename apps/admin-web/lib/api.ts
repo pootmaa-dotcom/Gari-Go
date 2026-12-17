@@ -66,8 +66,10 @@ export const STATUS_AR: Record<string, string> = {
 export interface Overview {
   activeMerchants: number;
   orders: number;
-  deliveredGmvMinor: number;
-  commissionMinor: number;
+  /** false for accounts without FINANCE_VIEW: the money fields are absent, not zero */
+  moneyVisible: boolean;
+  deliveredGmvMinor?: number;
+  commissionMinor?: number;
 }
 
 export interface MerchantRow {
@@ -87,7 +89,8 @@ export interface AdminOrder {
   status: string;
   merchant: string;
   totalMinor: number;
-  commissionMinor: number;
+  /** null unless the account holds FINANCE_VIEW */
+  commissionMinor: number | null;
   itemCount: number;
   placedAt: string;
   paymentMethod: string;

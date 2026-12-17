@@ -1,5 +1,5 @@
 import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from "@nestjs/common";
-import { CurrentUser, type AuthUser } from "../../common/context";
+import { CurrentUser, auditActor, type AuthUser } from "../../common/context";
 import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { PrismaService } from "../../common/prisma.service";
 import { AuditService } from "../../common/audit.service";
@@ -15,6 +15,12 @@ export class AdminController {
     private readonly orders: OrdersService,
     private readonly audit: AuditService,
   ) {}
+
+  /** Money figures are finance-only, on every route that carries one. */
+  private canSeeMoney(user: AuthUser): boolean {
+    if (user.role === "ADMIN") return true;
+    return (user.permissions ?? []).includes("FINANCE_VIEW");
+  }
 
   @Get("merchants")
   @RequirePermission("MERCHANTS_REVIEW")
@@ -65,7 +71,7 @@ export class AdminController {
       }),
     );
     await this.audit.record({
-      actorId: user.userId,
+      ...auditActor(user),
       action: "MERCHANT_STATUS_CHANGED",
       entityType: "merchant",
       entityId: id,
@@ -76,6 +82,7 @@ export class AdminController {
   }
 
   @Get("settlements")
+  @RequirePermission("FINANCE_VIEW")
   async settlements() {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.settlement.findMany({
@@ -98,7 +105,7 @@ export class AdminController {
 
   @Get("orders")
   @RequirePermission("ORDERS_VIEW")
-  async listOrders(@Query("status") status?: string) {
+  async listOrders(@CurrentUser() user: AuthUser, @Query("status") status?: string) {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.order.findMany({
         where: status ? { status: status as never } : {},
@@ -113,7 +120,9 @@ export class AdminController {
       status: o.status,
       merchant: o.merchant.nameEn,
       totalMinor: money(o.totalMinor),
-      commissionMinor: money(o.commissionMinor),
+      // The customer's own total is order data; the platform's cut is revenue
+      // and belongs to finance alone.
+      commissionMinor: this.canSeeMoney(user) ? money(o.commissionMinor) : null,
       itemCount: o.items.reduce((a, i) => a + i.quantity, 0),
       placedAt: iso(o.placedAt),
       paymentMethod: o.paymentMethod,
@@ -131,7 +140,7 @@ export class AdminController {
     if (!order) throw new NotFoundException("order not found");
     const result = await this.orders.updateStatus(order.merchantId, id, body.status, user.userId, "admin action");
     await this.audit.record({
-      actorId: user.userId,
+      ...auditActor(user),
       action: "ORDER_STATUS_CHANGED_BY_ADMIN",
       entityType: "order",
       entityId: id,
@@ -187,7 +196,7 @@ export class AdminController {
       });
     });
     await this.audit.record({
-      actorId: user.userId,
+      ...auditActor(user),
       action: "COMMISSION_RULE_CREATED",
       entityType: "commission_rule",
       entityId: created.id,
@@ -255,19 +264,28 @@ export class AdminController {
 
   @Get("overview")
   @RequirePermission("ORDERS_VIEW")
-  async overview() {
-    const [merchants, orders, revenue] = await this.prisma.runAsPlatform(async (tx) => {
+  async overview(@CurrentUser() user: AuthUser) {
+    const [merchants, orders] = await this.prisma.runAsPlatform(async (tx) => {
       const merchantCount = await tx.merchant.count({ where: { status: "ACTIVE" } });
       const orderCount = await tx.order.count();
-      const revenue = await tx.order.aggregate({
+      return [merchantCount, orderCount] as const;
+    });
+
+    // Every figure that comes from money - sales value, commission, payouts -
+    // is behind FINANCE_VIEW. An orders-only account gets counts and nothing
+    // that adds up to a currency amount.
+    const canSeeMoney = this.canSeeMoney(user);
+    const base = { activeMerchants: merchants, orders, moneyVisible: canSeeMoney };
+    if (!canSeeMoney) return base;
+
+    const revenue = await this.prisma.runAsPlatform((tx) =>
+      tx.order.aggregate({
         where: { status: "DELIVERED" },
         _sum: { commissionMinor: true, totalMinor: true },
-      });
-      return [merchantCount, orderCount, revenue] as const;
-    });
+      }),
+    );
     return {
-      activeMerchants: merchants,
-      orders: orders,
+      ...base,
       deliveredGmvMinor: money(revenue._sum.totalMinor ?? 0n),
       commissionMinor: money(revenue._sum.commissionMinor ?? 0n),
     };
