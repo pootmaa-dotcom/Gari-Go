@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from "@nestjs/common";
-import { CurrentUser, Roles, type AuthUser } from "../../common/context";
-import { RolesGuard } from "../../common/guards";
+import { CurrentUser, type AuthUser } from "../../common/context";
+import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { AuditService } from "../../common/audit.service";
 import { GeoService } from "./geo.service";
 import { requireEnum, requireInt, requireString } from "../../common/validation";
@@ -11,8 +11,8 @@ import { requireEnum, requireInt, requireString } from "../../common/validation"
  * without a code change or a deploy.
  */
 @Controller("admin/geo")
-@UseGuards(RolesGuard)
-@Roles("ADMIN")
+@UseGuards(PermissionsGuard)
+@RequirePermission("GEO_MANAGE")
 export class AdminGeoController {
   constructor(
     private readonly geo: GeoService,

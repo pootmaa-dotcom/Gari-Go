@@ -366,6 +366,21 @@ async function main() {
     });
   }
 
+  console.log("seeding staff roles...");
+  const roleSeeds: Array<[string, string, string, string[]]> = [
+    ["orders-clerk", "موظف طلبات", "Orders clerk", ["ORDERS_VIEW", "ORDERS_MANAGE"]],
+    ["merchant-reviewer", "مراجع متاجر", "Merchant reviewer", ["MERCHANTS_REVIEW", "ORDERS_VIEW"]],
+    ["support", "دعم فني", "Support", ["ORDERS_VIEW", "MERCHANTS_REVIEW"]],
+    ["accountant", "محاسب", "Accountant", ["FINANCE_VIEW", "SETTLEMENTS_MANAGE"]],
+  ];
+  for (const [key, nameAr, nameEn, permissions] of roleSeeds) {
+    await prisma.staffRole.upsert({
+      where: { key },
+      update: { nameAr, nameEn, permissions },
+      create: { key, nameAr, nameEn, permissions, isSystem: true },
+    });
+  }
+
   await prisma.platformSetting.upsert({
     where: { key: "platform.name" },
     update: { value: { en: "Gari Go", ar: "جاري جو" } },

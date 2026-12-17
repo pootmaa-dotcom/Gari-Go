@@ -5,6 +5,9 @@ const KEY = "gari-go.admin.session";
 export interface Session {
   accessToken: string;
   name: string;
+  /** "*" for the owner account, otherwise the staff role's permissions */
+  permissions?: string[];
+  kind?: "owner" | "staff";
 }
 
 export function readSession(): Session | null {

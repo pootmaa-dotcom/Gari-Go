@@ -3,15 +3,19 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { clearSession, readSession, type Session } from "@/lib/api";
+import { can } from "@/lib/permissions";
 
 const TABS = [
-  { href: "/", label: "الرئيسية" },
-  { href: "/merchants", label: "المتاجر" },
-  { href: "/orders", label: "الطلبات" },
-  { href: "/finance", label: "المالية" },
-  { href: "/geo", label: "المحافظات" },
-  { href: "/zones", label: "مناطق التوصيل" },
-  { href: "/users", label: "المستخدمون" },
+  { href: "/", label: "الرئيسية", permission: "ORDERS_VIEW" },
+  { href: "/merchants", label: "المتاجر", permission: "MERCHANTS_REVIEW" },
+  { href: "/orders", label: "الطلبات", permission: "ORDERS_VIEW" },
+  { href: "/finance", label: "المالية", permission: "FINANCE_VIEW" },
+  { href: "/geo", label: "المحافظات", permission: "GEO_MANAGE" },
+  { href: "/zones", label: "مناطق التوصيل", permission: "GEO_MANAGE" },
+  { href: "/users", label: "المستخدمون", permission: "STAFF_MANAGE" },
+  { href: "/staff", label: "الموظفون", permission: "STAFF_MANAGE" },
+  { href: "/roles", label: "الأدوار", permission: "STAFF_MANAGE" },
+  { href: "/audit", label: "السجل", permission: "STAFF_MANAGE" },
 ];
 
 export function Shell({ children, title }: { children: ReactNode; title: string }) {
@@ -37,7 +41,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
       <header className="bg-ink-900 px-4 pb-4 pt-5 text-white">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[11px] text-white/70">Gari Go · لوحة الإدارة</p>
+            <p className="text-[11px] text-white/70">{session.kind === "staff" ? "Gari Go · موظف" : "Gari Go · المالك"}</p>
             <h1 className="text-lg font-black">{session.name}</h1>
           </div>
           <button
@@ -54,7 +58,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
         <h2 className="mt-3 text-sm font-bold text-white/80">{title}</h2>
       </header>
       <nav className="no-scrollbar flex gap-1.5 overflow-x-auto bg-white px-3 py-2 shadow-card">
-        {TABS.map((tab) => {
+        {TABS.filter((tab) => can(session, tab.permission)).map((tab) => {
           const active = pathname === tab.href;
           return (
             <Link

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from "@nestjs/common";
-import { CurrentUser, Roles, type AuthUser } from "../../common/context";
-import { RolesGuard } from "../../common/guards";
+import { CurrentUser, type AuthUser } from "../../common/context";
+import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { PrismaService } from "../../common/prisma.service";
 import { AuditService } from "../../common/audit.service";
 import { decimal, iso, money } from "../../common/serialize";
@@ -8,8 +8,7 @@ import { requireEnum, requireInt, requireMinor, requireString } from "../../comm
 import { OrdersService } from "../orders/orders.service";
 
 @Controller("admin")
-@UseGuards(RolesGuard)
-@Roles("ADMIN", "SUPPORT")
+@UseGuards(PermissionsGuard)
 export class AdminController {
   constructor(
     private readonly prisma: PrismaService,
@@ -18,6 +17,7 @@ export class AdminController {
   ) {}
 
   @Get("merchants")
+  @RequirePermission("MERCHANTS_REVIEW")
   async merchants(@Query("status") status?: string) {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.merchant.findMany({
@@ -40,6 +40,7 @@ export class AdminController {
   }
 
   @Post("merchants/:id/status")
+  @RequirePermission("MERCHANTS_REVIEW")
   async setMerchantStatus(
     @Param("id") id: string,
     @Body() body: Record<string, unknown>,
@@ -96,6 +97,7 @@ export class AdminController {
   }
 
   @Get("orders")
+  @RequirePermission("ORDERS_VIEW")
   async listOrders(@Query("status") status?: string) {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.order.findMany({
@@ -119,6 +121,7 @@ export class AdminController {
   }
 
   @Post("orders/:id/status")
+  @RequirePermission("ORDERS_MANAGE")
   async setOrderStatus(
     @Param("id") id: string,
     @Body() body: Record<string, unknown>,
@@ -139,6 +142,7 @@ export class AdminController {
   }
 
   @Get("commission-rules")
+  @RequirePermission("FINANCE_VIEW")
   async commissionRules() {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.commissionRule.findMany({
@@ -160,6 +164,7 @@ export class AdminController {
   }
 
   @Post("commission-rules")
+  @RequirePermission("SETTLEMENTS_MANAGE")
   async createCommissionRule(@Body() body: Record<string, unknown>, @CurrentUser() user: AuthUser) {
     const rateBps = requireInt(body.rateBps, "rateBps", { min: 0, max: 10000 });
     const scope = requireEnum(body.scope ?? "PLATFORM", "scope", ["PLATFORM", "MERCHANT", "CATEGORY"] as const);
@@ -192,6 +197,7 @@ export class AdminController {
   }
 
   @Get("zones")
+  @RequirePermission("GEO_MANAGE")
   async zones() {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.deliveryZone.findMany({
@@ -223,6 +229,7 @@ export class AdminController {
   }
 
   @Get("users")
+  @RequirePermission("STAFF_MANAGE")
   async users() {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.user.findMany({
@@ -247,6 +254,7 @@ export class AdminController {
   }
 
   @Get("overview")
+  @RequirePermission("ORDERS_VIEW")
   async overview() {
     const [merchants, orders, revenue] = await this.prisma.runAsPlatform(async (tx) => {
       const merchantCount = await tx.merchant.count({ where: { status: "ACTIVE" } });

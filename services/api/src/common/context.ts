@@ -6,6 +6,10 @@ export interface AuthUser {
   phone: string;
   /** merchants this user belongs to, resolved at login */
   merchantIds: string[];
+  /** set when the caller is a staff account in the admin console */
+  staffId?: string;
+  email?: string;
+  permissions?: string[];
 }
 
 export const IS_PUBLIC = "is_public";

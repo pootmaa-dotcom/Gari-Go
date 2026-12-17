@@ -306,6 +306,93 @@ async function main() {
   const reopened = await call("GET", "/geo/locations", { expectStatus: 200 });
   check("governorate returns when the owner shows it again", (reopened.body?.locations?.length ?? 0) === 1, String(reopened.body?.locations?.length));
 
+  console.log("\n10. staff accounts and permissions");
+  const roles = await call("GET", "/admin/roles", { token: adminToken, expectStatus: 200 });
+  const clerkRole = (roles.body ?? []).find((r) => r.key === "orders-clerk");
+  const accountantRole = (roles.body ?? []).find((r) => r.key === "accountant");
+  check("ready-made roles are seeded", (roles.body?.length ?? 0) >= 4, String(roles.body?.length));
+
+  const clerkEmail = `clerk-${Date.now()}@garigo.test`;
+  const createdClerk = await call("POST", "/admin/staff", {
+    token: adminToken,
+    body: { email: clerkEmail, fullName: "Smoke Clerk", password: "Passw0rd!23", roleId: clerkRole?.id },
+    expectStatus: 201,
+  });
+  check("owner creates a staff account", typeof createdClerk.body?.id === "string", JSON.stringify(createdClerk.body).slice(0, 200));
+
+  const clerkLogin = await call("POST", "/auth/staff/login", {
+    body: { email: clerkEmail, password: "Passw0rd!23" },
+    expectStatus: 201,
+  });
+  const clerkToken = clerkLogin.body?.accessToken;
+  check("staff logs in with email and password", typeof clerkToken === "string");
+
+  const clerkOrders = await call("GET", "/admin/orders", { token: clerkToken });
+  check("orders clerk can read orders", clerkOrders.status === 200, String(clerkOrders.status));
+
+  const clerkFinance = await call("GET", "/admin/finance/integrity", { token: clerkToken });
+  check("orders clerk is refused on the finance route", clerkFinance.status === 403, String(clerkFinance.status));
+
+  const clerkStaffCreate = await call("POST", "/admin/staff", {
+    token: clerkToken,
+    body: { email: `x-${Date.now()}@garigo.test`, fullName: "Nope", password: "Passw0rd!23", roleId: clerkRole?.id },
+  });
+  check("orders clerk is refused on staff creation", clerkStaffCreate.status === 403, String(clerkStaffCreate.status));
+
+  const clerkGeo = await call("PATCH", "/admin/geo/governorates/19", { token: clerkToken, body: { isVisible: true } });
+  check("orders clerk is refused on geography", clerkGeo.status === 403, String(clerkGeo.status));
+
+  const clerkMerchants = await call("GET", "/admin/merchants", { token: clerkToken });
+  check("orders clerk is refused on merchant review", clerkMerchants.status === 403, String(clerkMerchants.status));
+
+  const selfEdit = await call("PATCH", `/admin/staff/${createdClerk.body.id}`, {
+    token: clerkToken,
+    body: { isActive: false },
+  });
+  check("staff cannot edit their own account", selfEdit.status === 403, String(selfEdit.status));
+
+  // a role change applies to the existing token, without a restart
+  await call("PATCH", `/admin/staff/${createdClerk.body.id}`, {
+    token: adminToken,
+    body: { roleId: accountantRole?.id },
+    expectStatus: 200,
+  });
+  const clerkFinanceAfter = await call("GET", "/admin/finance/integrity", { token: clerkToken });
+  check("promotion takes effect on the same token", clerkFinanceAfter.status === 200, String(clerkFinanceAfter.status));
+  const clerkOrdersAfter = await call("GET", "/admin/orders", { token: clerkToken });
+  check("the new role drops what it does not include", clerkOrdersAfter.status === 403, String(clerkOrdersAfter.status));
+
+  // deactivation ends the session
+  await call("PATCH", `/admin/staff/${createdClerk.body.id}`, { token: adminToken, body: { isActive: false }, expectStatus: 200 });
+  const clerkAfterDeactivate = await call("GET", "/admin/finance/integrity", { token: clerkToken });
+  check("deactivated staff token stops working", clerkAfterDeactivate.status === 403 || clerkAfterDeactivate.status === 401, String(clerkAfterDeactivate.status));
+  const clerkLoginAgain = await call("POST", "/auth/staff/login", { body: { email: clerkEmail, password: "Passw0rd!23" } });
+  check("deactivated staff cannot log in again", clerkLoginAgain.status === 401, String(clerkLoginAgain.status));
+
+  // no escalation: a staff manager without finance rights cannot create a finance role
+  const hrRole = await call("POST", "/admin/roles", {
+    token: adminToken,
+    body: { key: `hr-${Date.now()}`, nameAr: "موارد بشرية", permissions: ["STAFF_MANAGE", "ORDERS_VIEW"] },
+    expectStatus: 201,
+  });
+  const hrEmail = `hr-${Date.now()}@garigo.test`;
+  await call("POST", "/admin/staff", {
+    token: adminToken,
+    body: { email: hrEmail, fullName: "Smoke HR", password: "Passw0rd!23", roleId: hrRole.body.id },
+    expectStatus: 201,
+  });
+  const hrLogin = await call("POST", "/auth/staff/login", { body: { email: hrEmail, password: "Passw0rd!23" }, expectStatus: 201 });
+  const escalation = await call("POST", "/admin/roles", {
+    token: hrLogin.body?.accessToken,
+    body: { key: `escalate-${Date.now()}`, nameAr: "تصعيد", permissions: ["FINANCE_VIEW"] },
+  });
+  check("staff cannot grant permissions they do not hold", escalation.status === 403, String(escalation.status));
+
+  const auditRows = await call("GET", "/admin/audit", { token: adminToken, expectStatus: 200 });
+  const actions = (auditRows.body ?? []).map((r) => r.action);
+  check("staff creation is in the audit trail", actions.includes("STAFF_CREATED"), actions.slice(0, 6).join(","));
+  check("role changes are in the audit trail", actions.includes("ROLE_PERMISSIONS_CHANGED") || actions.includes("ROLE_CREATED"), actions.slice(0, 8).join(","));
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);

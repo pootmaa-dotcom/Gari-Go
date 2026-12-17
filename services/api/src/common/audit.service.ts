@@ -14,6 +14,8 @@ export class AuditService {
 
   async record(input: {
     actorId?: string | null;
+    actorStaffId?: string | null;
+    actorEmail?: string | null;
     action: string;
     entityType: string;
     entityId?: string | null;
@@ -26,6 +28,8 @@ export class AuditService {
         tx.adminAuditLog.create({
           data: {
             actorId: input.actorId ?? null,
+            actorStaffId: input.actorStaffId ?? null,
+            actorEmail: input.actorEmail ?? null,
             action: input.action,
             entityType: input.entityType,
             entityId: input.entityId ?? null,

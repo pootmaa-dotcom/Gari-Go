@@ -12,6 +12,7 @@ import { HealthModule } from "./modules/health/health.module";
 import { MerchantModule } from "./modules/merchant/merchant.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
+import { StaffModule } from "./modules/staff/staff.module";
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { PaymentsModule } from "./modules/payments/payments.module";
     PaymentsModule,
     FinanceModule,
     AdminModule,
+    StaffModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottleGuard },

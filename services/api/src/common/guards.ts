@@ -34,8 +34,9 @@ export class AuthGuard implements CanActivate {
       req.user = {
         userId: claims.sub,
         role: claims.role,
-        phone: claims.phone,
+        phone: claims.phone ?? "",
         merchantIds: claims.merchants ?? [],
+        ...(claims.typ === "staff" ? { staffId: claims.sub, email: claims.email } : {}),
       } satisfies AuthUser;
       return true;
     } catch {

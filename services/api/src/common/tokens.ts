@@ -5,8 +5,11 @@ import jwt from "jsonwebtoken";
 export interface AccessClaims {
   sub: string;
   role: string;
-  phone: string;
-  merchants: string[];
+  phone?: string;
+  merchants?: string[];
+  /** "staff" for admin-console staff accounts, absent for everyone else */
+  typ?: "staff";
+  email?: string;
 }
 
 @Injectable()

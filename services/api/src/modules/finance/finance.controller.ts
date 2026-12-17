@@ -1,12 +1,11 @@
 import { Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
-import { CurrentUser, Roles, type AuthUser } from "../../common/context";
-import { RolesGuard } from "../../common/guards";
+import { CurrentUser, type AuthUser } from "../../common/context";
+import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { FinanceService } from "./finance.service";
 import { AuditService } from "../../common/audit.service";
 
 @Controller("admin/finance")
-@UseGuards(RolesGuard)
-@Roles("ADMIN")
+@UseGuards(PermissionsGuard)
 export class FinanceAdminController {
   constructor(
     private readonly finance: FinanceService,
@@ -14,11 +13,13 @@ export class FinanceAdminController {
   ) {}
 
   @Get("integrity")
+  @RequirePermission("FINANCE_VIEW")
   integrity() {
     return this.finance.integrity();
   }
 
   @Post("settlements/:id/pay")
+  @RequirePermission("SETTLEMENTS_MANAGE")
   async pay(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     const result = await this.finance.markSettlementPaid(id, user.userId);
     await this.audit.record({

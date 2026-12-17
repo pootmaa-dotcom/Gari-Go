@@ -1,6 +1,6 @@
 import { Controller, Get, Param, ParseIntPipe, UseGuards } from "@nestjs/common";
-import { Public, Roles } from "../../common/context";
-import { RolesGuard } from "../../common/guards";
+import { Public } from "../../common/context";
+import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { GeoService } from "./geo.service";
 
 @Controller("geo")
@@ -13,8 +13,8 @@ export class GeoController {
     return { locations: await this.geo.locations() };
   }
 
-  @UseGuards(RolesGuard)
-  @Roles("ADMIN")
+  @UseGuards(PermissionsGuard)
+  @RequirePermission("GEO_MANAGE")
   @Get("governorates")
   async governorates() {
     return { governorates: await this.geo.governorates() };

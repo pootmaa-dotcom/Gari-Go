@@ -983,9 +983,66 @@ model IdempotencyKey {
 // PLATFORM
 // ---------------------------------------------------------------------------
 
+/// A named bundle of permissions the owner assigns to staff.
+model StaffRole {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  nameAr      String
+  nameEn      String
+  isSystem    Boolean  @default(false)
+  permissions String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  staff StaffAccount[]
+
+  @@map("staff_roles")
+}
+
+/// Staff log in to the admin console only, with email and password. They are
+/// deliberately not Users: no merchant access, no customer access.
+model StaffAccount {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  fullName         String
+  passwordHash     String
+  roleId           String
+  isActive         Boolean   @default(true)
+  createdById      String?
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  deactivatedAt    DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  role     StaffRole      @relation(fields: [roleId], references: [id])
+  sessions StaffSession[]
+
+  @@index([roleId])
+  @@map("staff_accounts")
+}
+
+model StaffSession {
+  id        String    @id @default(cuid())
+  staffId   String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  staff StaffAccount @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@map("staff_sessions")
+}
+
 model AdminAuditLog {
   id         String   @id @default(cuid())
   actorId    String?
+  /// set when the actor is a staff account rather than the owner
+  actorStaffId String?
+  actorEmail String?
   action     String
   entityType String
   entityId   String?
