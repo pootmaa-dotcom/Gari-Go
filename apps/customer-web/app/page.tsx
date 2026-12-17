@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon, Price } from "@gari-go/ui-web";
 import { apiFetch, type MerchantSummary } from "@/lib/api";
+import { LocationBanner } from "@/components/location-banner";
 import { BottomNav } from "@/components/bottom-nav";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,7 @@ export default async function HomePage() {
         </div>
       </header>
 
+      <LocationBanner />
       <section className="-mt-4 rounded-t-3xl bg-white px-5 pt-5">
         <h2 className="mb-3 text-base font-bold">تصفح الأقسام</h2>
         <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">

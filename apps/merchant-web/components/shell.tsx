@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { clearSession, readSession, type Session } from "@/lib/api";
+import { apiFetch, clearSession, readSession, type Session } from "@/lib/api";
 
 const TABS = [
   { href: "/", label: "الطلبات" },
@@ -14,6 +14,7 @@ const TABS = [
 
 export function Shell({ children, title }: { children: ReactNode; title: string }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [storeName, setStoreName] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -22,6 +23,15 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
     setSession(readSession());
     setReady(true);
   }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    // The header shows the shop, not the person: a cashier or a manager logging
+    // in should still see the store they are working for.
+    void apiFetch<{ nameAr: string }>("/merchant/me")
+      .then((me) => setStoreName(me.nameAr))
+      .catch(() => setStoreName(null));
+  }, [session]);
 
   useEffect(() => {
     if (ready && !session && pathname !== "/login") router.replace("/login");
@@ -36,7 +46,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] text-white/80">لوحة التاجر</p>
-            <h1 className="text-lg font-black">{session.name}</h1>
+            <h1 className="text-lg font-black">{storeName ?? session.name}</h1>
           </div>
           <button
             onClick={() => {

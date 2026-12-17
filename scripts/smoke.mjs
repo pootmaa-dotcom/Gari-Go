@@ -79,10 +79,26 @@ async function main() {
   check("governorate list has 27 entries", govs.body?.governorates?.length === 27, String(govs.body?.governorates?.length));
   check("Sohag is code 19", govs.body?.governorates?.find((g) => g.code === 19)?.nameEn === "Sohag");
   const units = await call("GET", "/geo/governorates/19/units", { expectStatus: 200 });
-  const cityNames = (units.body?.units ?? []).map((u) => u.nameEn);
-  check("Sohag City present as data", cityNames.includes("Sohag City"), cityNames.join(","));
-  const sohagCity = (units.body?.units ?? []).find((u) => u.nameEn === "Sohag City");
-  check("districts nested under the city", (sohagCity?.children?.length ?? 0) >= 3, JSON.stringify(sohagCity?.children?.map((c) => c.nameEn)));
+  const markazNames = (units.body?.units ?? []).map((u) => u.nameEn);
+  check("markaz present as data", markazNames.includes("Sohag Markaz"), markazNames.join(","));
+  const sohagMarkaz = (units.body?.units ?? []).find((u) => u.nameEn === "Sohag Markaz");
+  check(
+    "neighborhoods nested under the markaz",
+    (sohagMarkaz?.children?.length ?? 0) >= 3,
+    JSON.stringify(sohagMarkaz?.children?.map((c) => c.nameEn)),
+  );
+
+  console.log("\n2b. location model (governorate -> markaz -> neighborhood)");
+  const locations = await call("GET", "/geo/locations", { expectStatus: 200 });
+  const visibleGovernorates = locations.body?.locations ?? [];
+  check("only governorates the owner made visible are listed", visibleGovernorates.length === 1, String(visibleGovernorates.length));
+  check("the visible one is Sohag", visibleGovernorates[0]?.code === 19, String(visibleGovernorates[0]?.code));
+  const markazList = visibleGovernorates[0]?.units ?? [];
+  check("Sohag has markaz as data", markazList.length === 2, String(markazList.length));
+  const kawtharVisible = (markazList[0]?.children ?? []).some((c) => c.nameAr === "حي الكوثر");
+  check("neighborhoods hang under a markaz", kawtharVisible, JSON.stringify(markazList[0]?.children?.map((c) => c.nameAr)));
+  const hiddenListed = visibleGovernorates.some((g) => g.code === 1);
+  check("Cairo is seeded but hidden until the owner shows it", hiddenListed === false);
 
   console.log("\n3. customer authentication");
   const phone = `+2012${String(Math.floor(Math.random() * 90000000) + 10000000)}`;
@@ -201,6 +217,11 @@ async function main() {
 
   const adminLogin = await call("POST", "/auth/login", { body: { phone: "+201200000009", password: "Passw0rd!23" }, expectStatus: 201 });
   const adminToken = adminLogin.body?.accessToken;
+  const adminGeo = await call("GET", "/admin/geo", { token: adminToken, expectStatus: 200 });
+  check("admin sees all 27 governorates including hidden ones", adminGeo.body?.governorates?.length === 27, String(adminGeo.body?.governorates?.length));
+  const cairo = adminGeo.body?.governorates?.find((g) => g.code === 1);
+  check("hidden governorate carries its flags", cairo?.isVisible === false && cairo?.isOpen === false, JSON.stringify(cairo && { v: cairo.isVisible, o: cairo.isOpen }));
+
   const integrity = await call("GET", "/admin/finance/integrity", { token: adminToken, expectStatus: 200 });
   check("the whole ledger balances (debits = credits)", integrity.body?.balanced === true, JSON.stringify(integrity.body));
 

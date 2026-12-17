@@ -4,6 +4,18 @@ import { Price } from "@gari-go/ui-web";
 import { apiFetch, type Balance, type SettlementRow } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
+const MEMO_AR: Record<string, string> = {
+  ORDER_DELIVERED_COD: "تحصيل طلب — دفع عند الاستلام",
+  ORDER_DELIVERED_PREPAID: "طلب مدفوع مقدمًا",
+  ORDER_PLACED: "إنشاء طلب",
+  ORDER_CANCELLED: "إلغاء طلب",
+  REFUND_ISSUED: "مرتجع للعميل",
+  SETTLEMENT_APPROVED: "اعتماد تسوية",
+  SETTLEMENT_PAID: "تحويل تسوية",
+  SETTLEMENT_REVERSED: "عكس تسوية",
+  ADJUSTMENT: "تسوية يدوية",
+};
+
 const STATUS_AR: Record<string, string> = {
   DRAFT: "مسودة",
   PENDING_APPROVAL: "بانتظار الموافقة",
@@ -100,7 +112,7 @@ export default function SettlementsPage() {
       <div className="space-y-1.5">
         {ledger.map((line) => (
           <div key={line.id} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs shadow-card">
-            <span className="text-ink-700">{line.memo}</span>
+            <span className="text-ink-700">{MEMO_AR[line.kind] ?? line.memo}</span>
             <span className={line.direction === "CREDIT" ? "font-bold text-success" : "font-bold text-danger"}>
               {line.direction === "CREDIT" ? "+" : "−"}
               <Price minor={line.amountMinor} locale="ar" />

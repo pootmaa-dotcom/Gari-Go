@@ -8,6 +8,7 @@ import {
 } from "@gari-go/shared";
 import { PrismaService } from "../../common/prisma.service";
 import { FinanceService } from "../finance/finance.service";
+import { GeoService } from "../geo/geo.service";
 import { money, iso } from "../../common/serialize";
 import { requireEnum, requireInt, requireString } from "../../common/validation";
 
@@ -31,6 +32,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly finance: FinanceService,
+    private readonly geo: GeoService,
   ) {}
 
   async create(customerId: string, input: CreateOrderInput) {
@@ -101,6 +103,9 @@ export class OrdersService {
     // Delivery fee comes from the merchant's zone that covers the address.
     // A zone on a city covers every district inside it, so the lookup walks the
     // administrative tree from the address upwards instead of matching one id.
+    const deliverable = await this.geo.assertDeliverable(address.adminUnitId);
+    if (!deliverable.ok) throw new BadRequestException(deliverable.reason);
+
     const chain = await this.unitChain(address.adminUnitId);
     const zone = await this.prisma.runAsPlatform((tx) =>
       tx.deliveryZone.findFirst({

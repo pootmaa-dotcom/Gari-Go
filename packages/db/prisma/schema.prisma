@@ -255,8 +255,13 @@ model Governorate {
   nameEn    String
   nameAr    String
   region    Region
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  isActive  Boolean   @default(true)
+  /// shown to customers in the location picker (the owner decides manually)
+  isVisible Boolean   @default(false)
+  /// accepting orders at all
+  isOpen    Boolean   @default(true)
+  archivedAt DateTime?
+  createdAt DateTime  @default(now())
 
   adminUnits AdminUnit[]
   merchants  Merchant[]
@@ -277,6 +282,11 @@ model AdminUnit {
   centroidLat   Decimal?       @db.Decimal(9, 6)
   centroidLng   Decimal?       @db.Decimal(9, 6)
   isActive      Boolean        @default(true)
+  /// shown to customers (owner-controlled, never derived from merchants)
+  isVisible     Boolean        @default(false)
+  /// accepting orders
+  isOpen        Boolean        @default(true)
+  archivedAt    DateTime?
   sortOrder     Int            @default(0)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt

@@ -7,6 +7,12 @@ export class GeoController {
   constructor(private readonly geo: GeoService) {}
 
   @Public()
+  @Get("locations")
+  async locations() {
+    return { locations: await this.geo.locations() };
+  }
+
+  @Public()
   @Get("governorates")
   async governorates() {
     return { governorates: await this.geo.governorates() };

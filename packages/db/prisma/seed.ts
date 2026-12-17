@@ -78,10 +78,13 @@ async function ensureAdminUnit(data: {
 async function main() {
   console.log("seeding governorates...");
   for (const [code, isoCode, nameEn, nameAr, region] of GOVERNORATES) {
+    // Only Sohag starts visible and open. Every other governorate is seeded but
+    // hidden until the owner switches it on from the admin console.
+    const enabled = code === 19;
     await prisma.governorate.upsert({
       where: { code },
-      update: { isoCode, nameEn, nameAr, region },
-      create: { code, isoCode, nameEn, nameAr, region },
+      update: { isoCode, nameEn, nameAr, region, isVisible: enabled, isOpen: enabled },
+      create: { code, isoCode, nameEn, nameAr, region, isVisible: enabled, isOpen: enabled },
     });
   }
   const count = await prisma.governorate.count();
@@ -90,44 +93,54 @@ async function main() {
   const sohag = await prisma.governorate.findUniqueOrThrow({ where: { code: 19 } });
 
   console.log("seeding Sohag geography...");
-  const sohagCity = await ensureAdminUnit({
+  // Three levels, all data: governorate -> markaz (قسم/مركز) -> neighborhood (حي).
+  // Visibility and open/closed are the owner's switches, never derived from
+  // whether merchants exist. Starter data, editable from the admin console.
+  const sohagMarkaz = await ensureAdminUnit({
     governorateId: sohag.id,
     parentId: null,
-    level: "CITY",
-    nameEn: "Sohag City",
-    nameAr: "مدينة سوهاج",
-    slug: "sohag-city",
-    path: "/sohag/sohag-city",
+    level: "MARKAZ",
+    nameEn: "Sohag Markaz",
+    nameAr: "قسم سوهاج",
+    slug: "sohag-markaz",
+    path: "/sohag/sohag-markaz",
     centroidLat: 26.5591,
     centroidLng: 31.6957,
   });
-  const manshaa = await ensureAdminUnit({
+  const manshaaMarkaz = await ensureAdminUnit({
     governorateId: sohag.id,
     parentId: null,
-    level: "CITY",
-    nameEn: "El Manshaa",
-    nameAr: "المنشأة",
-    slug: "el-manshaa",
-    path: "/sohag/el-manshaa",
+    level: "MARKAZ",
+    nameEn: "El Manshaa Markaz",
+    nameAr: "مركز المنشأة",
+    slug: "el-manshaa-markaz",
+    path: "/sohag/el-manshaa-markaz",
     centroidLat: 26.4769,
     centroidLng: 31.8031,
   });
 
-  const districts: Array<[string, string, string]> = [
-    ["Al Shahid District", "حي الشهيد", "al-shahid"],
-    ["Al Zohour District", "حي الزهور", "al-zohour"],
-    ["Al Kawthar District", "حي الكوثر", "al-kawthar"],
+  for (const markaz of [sohagMarkaz, manshaaMarkaz]) {
+    await prisma.adminUnit.update({ where: { id: markaz.id }, data: { isVisible: true, isOpen: true } });
+  }
+
+  const neighborhoods: Array<[string, string, string, string, boolean]> = [
+    ["Al Kawthar", "حي الكوثر", "al-kawthar", sohagMarkaz.id, true],
+    ["Al Zohour", "حي الزهور", "al-zohour", sohagMarkaz.id, true],
+    ["Al Shahid", "حي الشهيد", "al-shahid", sohagMarkaz.id, false],
+    ["El Manshaa El Gedida", "حي المنشأة الجديدة", "el-manshaa-gedida", manshaaMarkaz.id, true],
+    ["Al Thawra", "حي الثورة", "al-thawra", manshaaMarkaz.id, false],
   ];
-  for (const [nameEn, nameAr, slug] of districts) {
-    await ensureAdminUnit({
+  for (const [nameEn, nameAr, slug, parentId, isVisible] of neighborhoods) {
+    const unit = await ensureAdminUnit({
       governorateId: sohag.id,
-      parentId: sohagCity.id,
-      level: "DISTRICT",
+      parentId,
+      level: "NEIGHBORHOOD",
       nameEn,
       nameAr,
       slug,
-      path: `/sohag/sohag-city/${slug}`,
+      path: `/sohag/${slug}`,
     });
+    await prisma.adminUnit.update({ where: { id: unit.id }, data: { isVisible, isOpen: true } });
   }
 
   const kawthar = await prisma.adminUnit.findFirstOrThrow({
@@ -151,7 +164,7 @@ async function main() {
       nameAr: "سوق سوهاج الطازج",
       phone: "+201000000001",
       email: "fresh@example.com",
-      adminUnitId: sohagCity.id,
+      adminUnitId: sohagMarkaz.id,
       commissionBps: 1000,
       products: [
         { sku: "FR-001", nameEn: "Tomatoes 1kg", nameAr: "طماطم ١ كجم", price: 2500n, stock: 120 },
@@ -166,7 +179,7 @@ async function main() {
       nameAr: "صيدلية المنشأة",
       phone: "+201000000002",
       email: "pharmacy@example.com",
-      adminUnitId: manshaa.id,
+      adminUnitId: manshaaMarkaz.id,
       commissionBps: 800,
       products: [
         { sku: "PH-001", nameEn: "Paracetamol 500mg", nameAr: "باراسيتامول ٥٠٠ مجم", price: 1500n, stock: 300 },

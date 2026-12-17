@@ -9,7 +9,8 @@ const TABS = [
   { href: "/merchants", label: "المتاجر" },
   { href: "/orders", label: "الطلبات" },
   { href: "/finance", label: "المالية" },
-  { href: "/zones", label: "المناطق" },
+  { href: "/geo", label: "المحافظات" },
+  { href: "/zones", label: "مناطق التوصيل" },
   { href: "/users", label: "المستخدمون" },
 ];
 
