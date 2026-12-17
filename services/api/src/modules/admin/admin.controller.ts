@@ -127,6 +127,7 @@ export class AdminController {
       orderCount: s.orderCount,
       periodStart: iso(s.periodStart),
       periodEnd: iso(s.periodEnd),
+      payoutReference: s.payoutReference,
     }));
   }
 

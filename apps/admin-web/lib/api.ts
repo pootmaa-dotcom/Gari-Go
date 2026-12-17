@@ -115,6 +115,7 @@ export interface SettlementRow {
   orderCount: number;
   periodStart: string;
   periodEnd: string;
+  payoutReference?: string | null;
 }
 
 export interface ZoneRow {

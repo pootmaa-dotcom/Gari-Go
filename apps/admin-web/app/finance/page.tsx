@@ -25,6 +25,16 @@ export default function FinancePage() {
   }, []);
   useEffect(load, [load]);
 
+  async function approve(id: string) {
+    setBusy(true);
+    try {
+      await apiFetch(`/admin/finance/settlements/${id}/approve`, { method: "POST" });
+      load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function pay(id: string) {
     setBusy(true);
     try {
@@ -69,10 +79,18 @@ export default function FinancePage() {
                 <span>{row.orderCount} طلب</span>
                 <Price minor={row.netMinor} locale="ar" />
               </div>
-              {row.status !== "PAID" ? (
+              {row.status === "PENDING_APPROVAL" ? (
+                <button disabled={busy} onClick={() => approve(row.id)} className="mt-2 h-8 w-full rounded-lg bg-brand-600 text-[11px] font-bold text-white disabled:opacity-60">
+                  اعتماد التسوية
+                </button>
+              ) : null}
+              {row.status === "APPROVED" ? (
                 <button disabled={busy} onClick={() => pay(row.id)} className="mt-2 h-8 w-full rounded-lg bg-ink-900 text-[11px] font-bold text-white disabled:opacity-60">
                   تأكيد التحويل
                 </button>
+              ) : null}
+              {row.status === "PAID" && row.payoutReference ? (
+                <p className="mt-1 text-[10px] text-ink-500">مرجع التحويل البنكي: {row.payoutReference}</p>
               ) : null}
             </div>
           ))
