@@ -40,7 +40,6 @@ export class AdminController {
       nameAr: m.nameAr,
       status: m.status,
       governorate: m.governorate.nameEn,
-      commissionBps: m.defaultCommissionBps,
       createdAt: iso(m.createdAt),
     }));
   }

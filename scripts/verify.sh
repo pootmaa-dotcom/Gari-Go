@@ -24,6 +24,9 @@ echo "== 1/7 database reset and migrations"
 (cd packages/db && DATABASE_URL="$DATABASE_URL_MIGRATE" npx prisma migrate reset --force --skip-generate >/tmp/migrate.log 2>&1)
 tail -3 /tmp/migrate.log
 
+# the client must match the schema, or the seed talks to a column that is gone
+(cd packages/db && DATABASE_URL="$DATABASE_URL_MIGRATE" npx prisma generate >/tmp/generate.log 2>&1)
+
 echo "== 2/7 seed"
 (cd packages/db && DATABASE_URL="$DATABASE_URL_MIGRATE" DATABASE_URL_MIGRATE="$DATABASE_URL_MIGRATE" npx tsx prisma/seed.ts | tail -3)
 

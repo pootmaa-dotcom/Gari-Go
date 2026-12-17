@@ -39,7 +39,7 @@ export default function MerchantsPage() {
               <div>
                 <p className="text-sm font-bold">{merchant.nameAr}</p>
                 <p className="text-[11px] text-ink-500">
-                  {merchant.nameEn} · {merchant.governorate} · عمولة {(merchant.commissionBps / 100).toFixed(1)}%
+                  {merchant.nameEn} · {merchant.governorate}
                 </p>
               </div>
               <span

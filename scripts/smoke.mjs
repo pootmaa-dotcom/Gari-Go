@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 /**
  * End-to-end smoke test for the Gari Go API.
  *
@@ -673,6 +675,47 @@ async function main() {
     body: { sellerType: "BUSINESS", nameAr: "بقالة الاختبار ٢", phone: applicantPhone, governorateCode },
   });
   check("one account cannot open two stores", secondApplication.status === 400, String(secondApplication.status));
+
+  console.log("\n15. a seller can only sell from the seller app");
+  const customerOnMerchant = await call("GET", "/merchant/orders", { token: customerToken });
+  check("a customer account is refused on merchant orders", customerOnMerchant.status === 403, String(customerOnMerchant.status));
+  const customerPricing = await call("GET", "/merchant/pricing-preview?itemsSubtotalMinor=1000", { token: customerToken });
+  check("a customer account is refused on the seller pricing preview", customerPricing.status === 403, String(customerPricing.status));
+  const customerProduct = await call("POST", "/merchant/products", {
+    token: customerToken,
+    body: { nameAr: "منتج", priceMinor: 1000, categoryId: "x" },
+  });
+  check("a customer account cannot create a product", customerProduct.status === 403, String(customerProduct.status));
+  const ownerApply = await call("POST", "/merchant/apply", {
+    token: ownerToken,
+    body: { sellerType: "BUSINESS", nameAr: "متجر تاني", phone: "+201000000001", governorateCode: 19 },
+  });
+  check("a seller with a store cannot open a second one", ownerApply.status === 400, String(ownerApply.status));
+
+  // the customer app has no seller door: no route, no link, no invitation
+  const customerAppDir = join(process.cwd(), "apps/customer-web/app");
+  const routes = readdirSync(customerAppDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  check(
+    "the customer app has no registration or seller route",
+    !routes.some((route) => ["register", "sell", "seller", "merchant-register", "store"].includes(route)),
+    routes.join(","),
+  );
+  const scanDirs = [join(process.cwd(), "apps/customer-web/app"), join(process.cwd(), "apps/customer-web/components")];
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".tsx") || entry.name.endsWith(".ts")) {
+        const text = readFileSync(full, "utf8");
+        for (const phrase of ["localhost:3001", "افتح متجر", "سجّل متجرك", "أضف منتجاتك", "لوحة التاجر", "كن بائعًا"]) {
+          if (text.includes(phrase)) offenders.push(`${entry.name}:${phrase}`);
+        }
+      }
+    }
+  };
+  for (const dir of scanDirs) walk(dir);
+  check("the customer app never points at the seller app or invites selling", offenders.length === 0, offenders.join(","));
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {

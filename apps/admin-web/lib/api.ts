@@ -79,7 +79,6 @@ export interface MerchantRow {
   nameAr: string;
   status: string;
   governorate: string;
-  commissionBps: number;
   createdAt: string;
 }
 

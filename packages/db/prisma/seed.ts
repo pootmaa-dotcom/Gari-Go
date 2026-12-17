@@ -161,7 +161,6 @@ async function main() {
       phone: "+201000000001",
       email: "fresh@example.com",
       adminUnitId: sohagMarkaz.id,
-      commissionBps: 1000,
       products: [
         // Latin digits in names: Arabic-Indic digits in a product name read as
         // "0" in the app font next to a quantity, which looks like a wrong number
@@ -178,7 +177,6 @@ async function main() {
       phone: "+201000000002",
       email: "pharmacy@example.com",
       adminUnitId: manshaaMarkaz.id,
-      commissionBps: 800,
       products: [
         { sku: "PH-001", nameEn: "Paracetamol 500mg", nameAr: "باراسيتامول 500 مجم", price: 1500n, stock: 300 },
         { sku: "PH-002", nameEn: "Vitamin C 1000mg", nameAr: "فيتامين سي 1000", price: 6500n, stock: 60 },
@@ -201,7 +199,6 @@ async function main() {
         status: "ACTIVE",
         governorateId: sohag.id,
         adminUnitId: seed.adminUnitId,
-        defaultCommissionBps: seed.commissionBps,
         approvedAt: new Date(),
       },
     });
@@ -434,8 +431,10 @@ async function main() {
 
       const subtotal = lines.reduce((sum, line) => sum + line.lineTotalMinor, 0n);
       const deliveryFeeMinor = subtotal >= 20000n ? 0n : 1500n;
-      const commissionBps = 1000;
-      const commissionMinor = (subtotal * BigInt(commissionBps)) / 10000n;
+      // no commission is written on demo orders: there is no configured rate,
+      // and a made-up one here would be exactly the invented number we forbid
+      const commissionBps = 0;
+      const commissionMinor = 0n;
 
       await prisma.order.create({
         data: {

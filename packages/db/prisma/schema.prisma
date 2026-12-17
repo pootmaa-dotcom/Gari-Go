@@ -443,7 +443,6 @@ model Merchant {
   descriptionEn        String?
   governorateId        String
   adminUnitId          String?
-  defaultCommissionBps Int            @default(1000)
   rating               Decimal?       @db.Decimal(3, 2)
   ratingCount          Int            @default(0)
   sellerType           SellerType?

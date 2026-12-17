@@ -120,7 +120,6 @@ export class MerchantService {
       nameEn: merchant.nameEn,
       nameAr: merchant.nameAr,
       status: merchant.status,
-      commissionBps: merchant.defaultCommissionBps,
       branches: merchant.branches.map((b) => ({ id: b.id, nameEn: b.nameEn, nameAr: b.nameAr, isActive: b.isActive })),
       team: merchant.members.map((m) => ({
         userId: m.userId,
