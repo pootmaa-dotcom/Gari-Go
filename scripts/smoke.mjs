@@ -156,8 +156,16 @@ async function main() {
   check("items subtotal is 6000 piastres", order.body?.itemsSubtotalMinor === 6000, String(order.body?.itemsSubtotalMinor));
   check("delivery fee applied from the zone", order.body?.deliveryFeeMinor === 1500, String(order.body?.deliveryFeeMinor));
   check("total is subtotal plus delivery", order.body?.totalMinor === 7500, String(order.body?.totalMinor));
-  check("commission is 10% of goods", order.body?.commissionMinor === 600, String(order.body?.commissionMinor));
-  check("merchant net is goods minus commission", order.body?.merchantNetMinor === 5400, String(order.body?.merchantNetMinor));
+  check(
+    "with no commission rule configured the order is not charged one",
+    order.body?.commissionMinor === 0 && order.body?.commissionRateBps === 0,
+    JSON.stringify({ c: order.body?.commissionMinor, r: order.body?.commissionRateBps }),
+  );
+  check(
+    "the merchant keeps the whole goods total when nothing is configured",
+    order.body?.merchantNetMinor === 6000,
+    String(order.body?.merchantNetMinor),
+  );
 
   const cardAttempt = await call("POST", "/orders", {
     token: customerToken,
@@ -207,8 +215,8 @@ async function main() {
 
   console.log("\n7. finance: ledger, balance, settlement");
   const balance = await call("GET", "/merchant/finance/balance", { token: ownerToken, expectStatus: 200 });
-  check("merchant balance grew by the net amount", balance.body?.availableMinor === 5400, String(balance.body?.availableMinor));
-  check("lifetime commission recorded", balance.body?.lifetimeCommissionMinor === 600, String(balance.body?.lifetimeCommissionMinor));
+  check("merchant balance grew by the net amount", balance.body?.availableMinor === 6000, String(balance.body?.availableMinor));
+  check("no commission is booked while no rate exists", balance.body?.lifetimeCommissionMinor === 0, String(balance.body?.lifetimeCommissionMinor));
 
   const ledger = await call("GET", "/merchant/finance/ledger", { token: ownerToken, expectStatus: 200 });
   check("ledger has a merchant payable line", (ledger.body ?? []).some((l) => l.accountType === "MERCHANT_PAYABLE" && l.direction === "CREDIT"));
@@ -231,7 +239,7 @@ async function main() {
     expectStatus: 200,
   });
   check("settlement preview counts the delivered order", preview.body?.orderCount === 1, String(preview.body?.orderCount));
-  check("settlement preview nets the merchant amount", preview.body?.netMinor === 5400, String(preview.body?.netMinor));
+  check("settlement preview nets the merchant amount", preview.body?.netMinor === 6000, String(preview.body?.netMinor));
 
   const settlement = await call("POST", "/merchant/finance/settlements", {
     token: ownerToken,
@@ -581,6 +589,40 @@ async function main() {
     !(untaxed.body?.lines ?? []).some((l) => l.kind === "TAX") &&
       (untaxed.body?.unconfigured ?? []).includes("TAX"),
     JSON.stringify({ lines: (untaxed.body?.lines ?? []).map((l) => l.kind), unconfigured: untaxed.body?.unconfigured }),
+  );
+
+  console.log("\n13. a configured commission lands on the next order");
+  await call("POST", "/admin/fee-rules", {
+    token: adminToken,
+    body: { kind: "PLATFORM_COMMISSION", labelAr: "عمولة المنصة", rateBps: 1000, borneBy: "SELLER", isEnabled: true },
+    expectStatus: 201,
+  });
+  const commissioned = await call("POST", "/orders", {
+    token: customerToken,
+    body: {
+      merchantSlug: "sohag-fresh-market",
+      addressId,
+      items: [
+        { productId: tomatoes.id, quantity: 2 },
+        { productId: products.find((p) => p.nameEn === "Baladi Bread 5 pack").id, quantity: 1 },
+      ],
+      paymentMethod: "CASH_ON_DELIVERY",
+    },
+    headers: { "idempotency-key": `smoke-commission-${Date.now()}` },
+    expectStatus: 201,
+  });
+  check("the configured rate is charged on the new order", commissioned.body?.commissionMinor === 600, String(commissioned.body?.commissionMinor));
+  check("merchant net drops by exactly that", commissioned.body?.merchantNetMinor === 5400, String(commissioned.body?.merchantNetMinor));
+  check(
+    "the customer total is unchanged by a seller-borne fee",
+    commissioned.body?.totalMinor === 7500,
+    String(commissioned.body?.totalMinor),
+  );
+  const snapshot = commissioned.body?.pricingSnapshot;
+  check(
+    "the order carries the breakdown it was priced with",
+    Array.isArray(snapshot?.lines) && snapshot.lines.some((l) => l.kind === "PLATFORM_COMMISSION" && l.amountMinor === 600),
+    JSON.stringify(snapshot?.lines ?? null).slice(0, 200),
   );
 
   console.log(`\n${passed} passed, ${failures.length} failed`);

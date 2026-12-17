@@ -1,13 +1,14 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   assertTransition,
-  computeCommission,
   computeOrderTotals,
-  DEFAULT_COMMISSION_RULE,
+  computePriceBreakdown,
   type OrderStatus as SharedOrderStatus,
+  type SellerType,
 } from "@gari-go/shared";
 import { PrismaService } from "../../common/prisma.service";
 import { FinanceService } from "../finance/finance.service";
+import { PricingService } from "../pricing/pricing.service";
 import { GeoService } from "../geo/geo.service";
 import { money, iso } from "../../common/serialize";
 import { requireEnum, requireInt, requireString } from "../../common/validation";
@@ -33,6 +34,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly finance: FinanceService,
     private readonly geo: GeoService,
+    private readonly pricing: PricingService,
   ) {}
 
   async create(customerId: string, input: CreateOrderInput) {
@@ -130,12 +132,24 @@ export class OrdersService {
       merchantDiscountMinor: 0,
     });
 
-    const commissionRule = await this.commissionRuleFor(merchant.id);
-    const commission = computeCommission(commissionRule, {
+    // One pipeline decides the money: the same function the seller preview and
+    // the customer invoice use. A fee kind with no configured rule contributes
+    // no line, so an unconfigured platform charges nothing and the order still
+    // goes through - it is never blocked and never charged a guessed rate.
+    const sellerType = (merchant.sellerType ?? "BUSINESS") as SellerType;
+    const rules = await this.pricing.rulesFor(merchant.id);
+    const breakdown = computePriceBreakdown({
       itemsSubtotalMinor: totals.itemsSubtotalMinor,
-      merchantNetMinor: totals.merchantNetMinor,
       deliveryFeeMinor: totals.deliveryFeeMinor,
+      sellerType,
+      categoryId: null,
+      paymentMethod,
+      rules,
     });
+    const commissionLine = breakdown.lines.find((line) => line.kind === "PLATFORM_COMMISSION");
+    const commissionRateBps = commissionLine
+      ? (rules.find((rule) => rule.id === commissionLine.ruleId)?.rateBps ?? 0)
+      : 0;
 
     const codeSeq = await this.prisma.runAsPlatform((tx) =>
       tx.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('order_code_seq') AS nextval`,
@@ -157,10 +171,19 @@ export class OrdersService {
           itemsSubtotalMinor: BigInt(totals.itemsSubtotalMinor),
           deliveryFeeMinor: BigInt(totals.deliveryFeeMinor),
           discountMinor: BigInt(totals.discountMinor),
-          totalMinor: BigInt(totals.customerTotalMinor),
-          commissionRateBps: commission.rateBps,
-          commissionMinor: BigInt(commission.commissionMinor),
-          merchantNetMinor: BigInt(totals.merchantNetMinor - commission.commissionMinor),
+          totalMinor: BigInt(breakdown.customerTotalMinor),
+          commissionRateBps,
+          commissionMinor: BigInt(commissionLine?.amountMinor ?? 0),
+          merchantNetMinor: BigInt(breakdown.sellerNetMinor),
+          sellerTypeAtOrder: sellerType,
+          pricingSnapshot: {
+            ...breakdown,
+            sellerType,
+            categoryId: null,
+            paymentMethod,
+            pricedAt: new Date().toISOString(),
+            ruleIds: breakdown.lines.map((line) => line.ruleId),
+          } as never,
           customerNote: customerNote ?? null,
           idempotencyKey: input.idempotencyKey ?? null,
           items: { create: lines },
@@ -342,27 +365,6 @@ export class OrdersService {
     return chain;
   }
 
-  private async commissionRuleFor(merchantId: string) {
-    const rule = await this.prisma.runAsPlatform((tx) =>
-      tx.commissionRule.findFirst({
-        where: {
-          OR: [{ merchantId }, { scope: "PLATFORM" }],
-          effectiveTo: null,
-          effectiveFrom: { lte: new Date() },
-        },
-        orderBy: [{ merchantId: "desc" }, { effectiveFrom: "desc" }],
-      }),
-    );
-    if (!rule) return DEFAULT_COMMISSION_RULE;
-    return {
-      rateBps: rule.rateBps,
-      fixedFeeMinor: Number(rule.fixedFeeMinor),
-      basis: rule.basis as "GOODS_SUBTOTAL" | "GOODS_PLUS_DELIVERY",
-      maxFeeMinor: rule.maxFeeMinor === null ? null : Number(rule.maxFeeMinor),
-      minFeeMinor: rule.minFeeMinor === null ? null : Number(rule.minFeeMinor),
-    };
-  }
-
   private normalizeItems(raw: unknown): NormalizedItem[] {
     if (!Array.isArray(raw) || raw.length === 0) {
       throw new BadRequestException("items must be a non-empty array");
@@ -392,6 +394,7 @@ export class OrdersService {
     commissionMinor: bigint;
     merchantNetMinor: bigint;
     commissionRateBps: number;
+    pricingSnapshot?: unknown;
     placedAt: Date;
   }) {
     return {
@@ -407,6 +410,8 @@ export class OrdersService {
       commissionMinor: money(order.commissionMinor),
       commissionRateBps: order.commissionRateBps,
       merchantNetMinor: money(order.merchantNetMinor),
+      // the exact breakdown the customer was quoted, frozen at order time
+      pricingSnapshot: order.pricingSnapshot ?? null,
       createdAt: iso(order.placedAt),
     };
   }

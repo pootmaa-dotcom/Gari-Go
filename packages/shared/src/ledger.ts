@@ -103,12 +103,17 @@ export function postCodDelivery(input: {
   const platformDiscountSupport =
     customerTotalMinor - merchantNetMinor - commissionMinor - deliveryFeeMinor;
 
-  const lines: LedgerLineInput[] = [
-    { accountType: "CASH_IN_TRANSIT", direction: "DEBIT", amountMinor: customerTotalMinor },
-    { accountType: "MERCHANT_PAYABLE", merchantId: input.merchantId, direction: "CREDIT", amountMinor: merchantNetMinor },
-    { accountType: "PLATFORM_REVENUE", direction: "CREDIT", amountMinor: commissionMinor },
-    { accountType: "DELIVERY_PAYABLE", direction: "CREDIT", amountMinor: deliveryFeeMinor },
-  ];
+  // A zero line is not a fact. With no commission rule configured the platform
+  // charges nothing, and a zero-amount revenue line would both break the
+  // ledger's positive-amount rule and imply a rate that does not exist.
+  const lines: LedgerLineInput[] = (
+    [
+      { accountType: "CASH_IN_TRANSIT", direction: "DEBIT", amountMinor: customerTotalMinor },
+      { accountType: "MERCHANT_PAYABLE", merchantId: input.merchantId, direction: "CREDIT", amountMinor: merchantNetMinor },
+      { accountType: "PLATFORM_REVENUE", direction: "CREDIT", amountMinor: commissionMinor },
+      { accountType: "DELIVERY_PAYABLE", direction: "CREDIT", amountMinor: deliveryFeeMinor },
+    ] as LedgerLineInput[]
+  ).filter((line) => line.amountMinor > 0);
   if (platformDiscountSupport > 0) {
     lines.push({
       accountType: "PLATFORM_REVENUE",

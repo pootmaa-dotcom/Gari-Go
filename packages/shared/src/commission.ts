@@ -88,10 +88,6 @@ export function computeCommission(
 }
 
 /** The platform's default rule until a merchant gets its own. */
-export const DEFAULT_COMMISSION_RULE: CommissionRuleSnapshot = {
-  rateBps: 1000, // 10%
-  fixedFeeMinor: 0,
-  basis: "GOODS_SUBTOTAL",
-  maxFeeMinor: null,
-  minFeeMinor: null,
-};
+// There is deliberately no default commission rule. A missing rule means the
+// platform charges nothing until the owner enters a real rate; a fallback
+// percentage would be an invented price.

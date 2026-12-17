@@ -148,12 +148,8 @@ async function main() {
   });
 
   console.log("seeding commission rule...");
-  const existingPlatformRule = await prisma.commissionRule.findFirst({ where: { scope: "PLATFORM", effectiveTo: null } });
-  if (!existingPlatformRule) {
-    await prisma.commissionRule.create({
-      data: { scope: "PLATFORM", rateBps: 1000, basis: "GOODS_SUBTOTAL", fixedFeeMinor: 0n },
-    });
-  }
+  // No commission rule is seeded. Every rate in this system is a number the
+  // owner types in; a shipped 10% default would be an invented price.
 
   console.log("seeding merchants...");
   const merchantSeeds = [
