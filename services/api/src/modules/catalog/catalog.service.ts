@@ -6,11 +6,51 @@ import { decimal, money } from "../../common/serialize";
 export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async merchants(filter: { governorateCode?: number; search?: string }) {
+  async merchants(filter: { governorateCode?: number; search?: string; unitId?: string }) {
+    // When the customer picked a neighborhood, only merchants whose delivery
+    // zone covers that area (or one of its parents) are shown. A hidden or
+    // closed node yields nothing, because the chain check is part of the query.
+    let zoneUnitIds: string[] | null = null;
+    if (filter.unitId) {
+      const chain: string[] = [];
+      let current: string | null = filter.unitId;
+      for (let depth = 0; depth < 6 && current; depth += 1) {
+        const unit: { id: string; parentId: string | null } | null = await this.prisma.runAsPlatform((tx) =>
+          tx.adminUnit.findUnique({ where: { id: current as string }, select: { id: true, parentId: true } }),
+        );
+        if (!unit) break;
+        chain.push(unit.id);
+        current = unit.parentId;
+      }
+      if (chain.length === 0) return [];
+      // Visibility and open state are part of the query, not a UI detail: a
+      // hidden markaz returns no merchants even if someone calls the API by id.
+      for (const id of chain) {
+        const unit = await this.prisma.runAsPlatform((tx) =>
+          tx.adminUnit.findUnique({ where: { id }, select: { isVisible: true, isOpen: true, archivedAt: true } }),
+        );
+        if (!unit || !unit.isVisible || !unit.isOpen || unit.archivedAt) return [];
+      }
+      zoneUnitIds = chain;
+    }
+
+    if (filter.governorateCode) {
+      const governorate = await this.prisma.runAsPlatform((tx) =>
+        tx.governorate.findUnique({
+          where: { code: filter.governorateCode },
+          select: { isVisible: true, isOpen: true, archivedAt: true },
+        }),
+      );
+      if (!governorate || !governorate.isVisible || !governorate.isOpen || governorate.archivedAt) return [];
+    }
+
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.merchant.findMany({
         where: {
           status: "ACTIVE",
+          ...(zoneUnitIds
+            ? { deliveryZones: { some: { isActive: true, adminUnitId: { in: zoneUnitIds } } } }
+            : {}),
           ...(filter.governorateCode ? { governorate: { code: filter.governorateCode } } : {}),
           ...(filter.search
             ? {

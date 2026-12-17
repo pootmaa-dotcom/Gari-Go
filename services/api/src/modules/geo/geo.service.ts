@@ -17,6 +17,10 @@ export interface AdminUnitNode {
 export class GeoService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Admin-only route: every governorate, hidden or not. Customers never reach
+   * this; their list is /geo/locations, which filters on visibility.
+   */
   async governorates() {
     const rows = await this.prisma.runAsPlatform((tx) =>
       tx.governorate.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
@@ -182,6 +186,20 @@ export class GeoService {
    * every level? Order creation refuses anything else.
    */
   async assertDeliverable(adminUnitId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    // The governorate's own switches come first: a hidden or closed governorate
+    // refuses every order inside it, whatever the neighborhoods say.
+    const governorate = await this.prisma.runAsPlatform((tx) =>
+      tx.adminUnit.findUnique({
+        where: { id: adminUnitId },
+        select: { governorate: { select: { isVisible: true, isOpen: true, archivedAt: true } } },
+      }),
+    );
+    const gov = governorate?.governorate;
+    if (!gov) return { ok: false, reason: "المنطقة غير معروفة" };
+    if (gov.archivedAt) return { ok: false, reason: "هذه المحافظة لم تعد متاحة" };
+    if (!gov.isVisible) return { ok: false, reason: "هذه المحافظة غير متاحة للطلب حاليًا" };
+    if (!gov.isOpen) return { ok: false, reason: "الطلب مقفول مؤقتًا في محافظتك" };
+
     let currentId: string | null = adminUnitId;
     for (let depth = 0; depth < 6 && currentId; depth += 1) {
       const unit: { id: string; parentId: string | null; isVisible: boolean; isOpen: boolean; archivedAt: Date | null } | null =

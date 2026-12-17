@@ -19,10 +19,15 @@ export class CatalogController {
 
   @Public()
   @Get("merchants")
-  async merchants(@Query("governorate") governorate?: string, @Query("q") q?: string) {
+  async merchants(
+    @Query("governorate") governorate?: string,
+    @Query("unit") unit?: string,
+    @Query("q") q?: string,
+  ) {
     return {
       merchants: await this.catalog.merchants({
         governorateCode: governorate ? requireInt(governorate, "governorate", { min: 1, max: 27 }) : undefined,
+        unitId: unit && unit.length <= 40 ? unit : undefined,
         search: q,
       }),
     };

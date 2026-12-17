@@ -75,9 +75,8 @@ async function main() {
   check("redis is not required", health.body?.redisRequired === false);
 
   console.log("\n2. geography");
-  const govs = await call("GET", "/geo/governorates", { expectStatus: 200 });
-  check("governorate list has 27 entries", govs.body?.governorates?.length === 27, String(govs.body?.governorates?.length));
-  check("Sohag is code 19", govs.body?.governorates?.find((g) => g.code === 19)?.nameEn === "Sohag");
+  const govs = await call("GET", "/geo/governorates");
+  check("the governorate list is not public", govs.status === 401, String(govs.status));
   const units = await call("GET", "/geo/governorates/19/units", { expectStatus: 200 });
   const markazNames = (units.body?.units ?? []).map((u) => u.nameEn);
   check("markaz present as data", markazNames.includes("Sohag Markaz"), markazNames.join(","));
@@ -267,6 +266,45 @@ async function main() {
 
   const replay = await call("POST", "/webhooks/kashier", { body: signed, expectStatus: 200 });
   check("identical replay is treated as a duplicate", replay.body?.status === "duplicate", JSON.stringify(replay.body));
+
+  console.log("\n9. geo enforcement: hidden areas cannot be reached");
+  const anonGov = await call("GET", "/geo/governorates");
+  check("public governorate list is not anonymous", anonGov.status === 401, String(anonGov.status));
+  const adminGov = await call("GET", "/geo/governorates", { token: adminToken, expectStatus: 200 });
+  check("admin still sees all 27 governorates", adminGov.body?.governorates?.length === 27, String(adminGov.body?.governorates?.length));
+
+  const sohagUnits = locations.body?.locations?.[0]?.units ?? [];
+  const markazId = sohagUnits[0]?.id;
+  const kawtharId = (sohagUnits[0]?.children ?? []).find((c) => c.nameAr === "حي الكوثر")?.id;
+  check("markaz and neighborhood ids resolved", Boolean(markazId && kawtharId), `${markazId} / ${kawtharId}`);
+
+  // (a) governorate visible, markaz hidden
+  await call("PATCH", `/admin/geo/units/${markazId}`, { token: adminToken, body: { isVisible: false }, expectStatus: 200 });
+  const hiddenMarkazList = await call("GET", `/catalog/merchants?governorate=19&unit=${kawtharId}`, { expectStatus: 200 });
+  check("no merchants listed when the markaz is hidden", hiddenMarkazList.body?.merchants?.length === 0, String(hiddenMarkazList.body?.merchants?.length));
+  const hiddenMarkazOrder = await call("POST", "/orders", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" },
+  });
+  check("order refused when the markaz is hidden", hiddenMarkazOrder.status === 400, String(hiddenMarkazOrder.status));
+  const hiddenMarkazStore = await call("GET", "/catalog/merchants/sohag-fresh-market", { expectStatus: 200 });
+  check("storefront itself stays readable for browsing", Boolean(hiddenMarkazStore.body?.slug));
+  await call("PATCH", `/admin/geo/units/${markazId}`, { token: adminToken, body: { isVisible: true }, expectStatus: 200 });
+  const restoredList = await call("GET", `/catalog/merchants?governorate=19&unit=${kawtharId}`, { expectStatus: 200 });
+  check("merchants return once the markaz is visible again", (restoredList.body?.merchants?.length ?? 0) > 0, String(restoredList.body?.merchants?.length));
+
+  // (b) the whole governorate hidden: no route accepts an order
+  await call("PATCH", "/admin/geo/governorates/19", { token: adminToken, body: { isVisible: false }, expectStatus: 200 });
+  const closedGovOrder = await call("POST", "/orders", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" },
+  });
+  check("order refused when the governorate is hidden", closedGovOrder.status === 400, String(closedGovOrder.status));
+  const closedLocations = await call("GET", "/geo/locations", { expectStatus: 200 });
+  check("hidden governorate disappears from the picker", (closedLocations.body?.locations?.length ?? 0) === 0, String(closedLocations.body?.locations?.length));
+  await call("PATCH", "/admin/geo/governorates/19", { token: adminToken, body: { isVisible: true, isOpen: true }, expectStatus: 200 });
+  const reopened = await call("GET", "/geo/locations", { expectStatus: 200 });
+  check("governorate returns when the owner shows it again", (reopened.body?.locations?.length ?? 0) === 1, String(reopened.body?.locations?.length));
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {

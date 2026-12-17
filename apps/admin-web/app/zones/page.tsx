@@ -17,8 +17,8 @@ export default function ZonesPage() {
 
   useEffect(() => {
     void apiFetch<ZoneRow[]>("/admin/zones").then(setZones).catch(() => setZones([]));
-    void apiFetch<{ governorates: Governorate[] }>("/geo/governorates")
-      .then((data) => setGovernorates(data.governorates))
+    void apiFetch<{ governorates: Governorate[] }>("/admin/geo")
+      .then((data) => setGovernorates(data.governorates as Governorate[]))
       .catch(() => setGovernorates([]));
   }, []);
 

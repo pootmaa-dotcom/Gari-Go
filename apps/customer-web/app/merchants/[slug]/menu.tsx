@@ -4,18 +4,26 @@ import { useState } from "react";
 import { Icon, Price } from "@gari-go/ui-web";
 import { addLine, cartCount, cartTotal, useCart } from "@/lib/cart";
 import type { Storefront } from "@/lib/api";
+import { useAreaStatus } from "@/lib/area";
 
 export function Menu({ store }: { store: Storefront }) {
   const [added, setAdded] = useState<string | null>(null);
   const cart = useCart();
+  const area = useAreaStatus();
   const count = cartCount(cart);
   const total = cartTotal(cart);
   const sameStore = !cart || cart.merchantSlug === store.slug;
+  const orderingBlocked = area.closed;
 
   const categories = store.categories.length > 0 ? store.categories : [{ id: "all", nameAr: "الكل", nameEn: "All" }];
 
   return (
     <section className="px-4 pt-4">
+      {orderingBlocked ? (
+        <p className="mb-3 rounded-2xl bg-danger/10 px-3 py-3 text-[11px] font-bold leading-relaxed text-danger">
+          {area.reason} — لا يمكن الطلب من هذه المنطقة حاليًا. اختر منطقة أخرى من الصفحة الرئيسية.
+        </p>
+      ) : null}
       <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4">
         {categories.map((c) => (
           <span key={c.id} className="whitespace-nowrap rounded-full bg-sand-50 px-3 py-1.5 text-xs font-bold text-ink-700">
@@ -38,7 +46,7 @@ export function Menu({ store }: { store: Storefront }) {
               </div>
             </div>
             <button
-              disabled={!product.inStock || !sameStore}
+              disabled={!product.inStock || !sameStore || orderingBlocked}
               onClick={() => {
                 addLine(
                   { slug: store.slug, nameAr: store.nameAr },
@@ -49,7 +57,13 @@ export function Menu({ store }: { store: Storefront }) {
               }}
               className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:bg-ink-300"
             >
-              {added === product.id ? "تمت الإضافة" : product.inStock ? "أضف +" : "غير متاح"}
+              {orderingBlocked
+                ? "مقفول"
+                : added === product.id
+                  ? "تمت الإضافة"
+                  : product.inStock
+                    ? "أضف +"
+                    : "غير متاح"}
             </button>
           </div>
         ))}
