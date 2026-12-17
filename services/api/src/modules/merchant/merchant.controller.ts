@@ -1,0 +1,102 @@
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { CurrentMerchant, type MerchantContext } from "../../common/merchant.decorator";
+import { CurrentUser, Roles, type AuthUser } from "../../common/context";
+import { MerchantContextGuard, RolesGuard } from "../../common/guards";
+import { requireInt } from "../../common/validation";
+import { FinanceService } from "../finance/finance.service";
+import { OrdersService } from "../orders/orders.service";
+import { MerchantService } from "./merchant.service";
+
+@Controller("merchant")
+@UseGuards(MerchantContextGuard, RolesGuard)
+@Roles("MERCHANT_USER", "ADMIN")
+export class MerchantController {
+  constructor(
+    private readonly merchants: MerchantService,
+    private readonly orders: OrdersService,
+    private readonly finance: FinanceService,
+  ) {}
+
+  @Get("me")
+  me(@CurrentMerchant() ctx: MerchantContext) {
+    return this.merchants.profile(ctx.merchantId);
+  }
+
+  @Get("products")
+  products(@CurrentMerchant() ctx: MerchantContext) {
+    return this.merchants.products(ctx.merchantId);
+  }
+
+  @Post("products")
+  createProduct(@CurrentMerchant() ctx: MerchantContext, @Body() body: Record<string, unknown>) {
+    return this.merchants.createProduct(ctx.merchantId, body);
+  }
+
+  @Patch("products/:id")
+  updateProduct(
+    @CurrentMerchant() ctx: MerchantContext,
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.merchants.updateProduct(ctx.merchantId, id, body);
+  }
+
+  @Get("orders")
+  listOrders(@CurrentMerchant() ctx: MerchantContext, @Query("status") status?: string) {
+    return this.orders.listForMerchant(ctx.merchantId, status);
+  }
+
+  @Patch("orders/:id/status")
+  updateOrderStatus(
+    @CurrentMerchant() ctx: MerchantContext,
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.orders.updateStatus(
+      ctx.merchantId,
+      id,
+      body.status,
+      user.userId,
+      typeof body.note === "string" ? body.note : undefined,
+    );
+  }
+
+  @Get("finance/balance")
+  balance(@CurrentMerchant() ctx: MerchantContext) {
+    return this.finance.balance(ctx.merchantId);
+  }
+
+  @Get("finance/ledger")
+  ledger(@CurrentMerchant() ctx: MerchantContext, @Query("limit") limit?: string) {
+    return this.finance.ledger(ctx.merchantId, limit ? requireInt(limit, "limit", { min: 1, max: 200 }) : 50);
+  }
+
+  @Get("finance/settlements/preview")
+  preview(@CurrentMerchant() ctx: MerchantContext, @Query("from") from?: string, @Query("to") to?: string) {
+    const { start, end } = this.parsePeriod(from, to);
+    return this.finance.settlementPreview(ctx.merchantId, start, end);
+  }
+
+  @Post("finance/settlements")
+  createSettlement(
+    @CurrentMerchant() ctx: MerchantContext,
+    @CurrentUser() user: AuthUser,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const { start, end } = this.parsePeriod(
+      typeof body.from === "string" ? body.from : undefined,
+      typeof body.to === "string" ? body.to : undefined,
+    );
+    return this.finance.createSettlement(ctx.merchantId, start, end, user.userId);
+  }
+
+  private parsePeriod(from?: string, to?: string): { start: Date; end: Date } {
+    const end = to ? new Date(to) : new Date();
+    const start = from ? new Date(from) : new Date(end.getTime() - 30 * 24 * 3600 * 1000);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new Error("invalid period");
+    }
+    return { start, end };
+  }
+}

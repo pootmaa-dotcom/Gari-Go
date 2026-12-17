@@ -1,0 +1,4 @@
+{
+  "extends": "@gari-go/config/tsconfig/nextjs.json",
+  "include": ["src/**/*.tsx", "src/**/*.ts"]
+}

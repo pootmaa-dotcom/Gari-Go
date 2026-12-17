@@ -1,0 +1,372 @@
+/**
+ * Seed: the 27 governorates, a realistic slice of Sohag geography, two demo
+ * merchants with catalogs, two customers, and the platform's commission rule.
+ *
+ * Runs as the database owner because seeds are maintenance, not application
+ * traffic: row level security is for the API, not for the operator.
+ */
+import { PrismaClient } from "@prisma/client";
+import { createHash, randomBytes, scryptSync } from "node:crypto";
+
+const url = process.env.DATABASE_URL_MIGRATE ?? process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL or DATABASE_URL_MIGRATE must be set");
+
+const prisma = new PrismaClient({ datasources: { db: { url } } });
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const key = scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${key}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const [scheme, salt, key] = stored.split("$");
+  if (scheme !== "scrypt" || !salt || !key) return false;
+  const candidate = scryptSync(password, salt, 64).toString("hex");
+  return createHash("sha256").update(candidate).digest("hex") ===
+    createHash("sha256").update(key).digest("hex");
+}
+
+const GOVERNORATES: Array<[number, string, string, string, "LOWER" | "UPPER" | "CANAL" | "SINAI" | "FRONTIER"]> = [
+  [1, "EG-C", "Cairo", "القاهرة", "LOWER"],
+  [2, "EG-ALX", "Alexandria", "الإسكندرية", "LOWER"],
+  [3, "EG-PTS", "Port Said", "بورسعيد", "CANAL"],
+  [4, "EG-SUZ", "Suez", "السويس", "CANAL"],
+  [5, "EG-DT", "Damietta", "دمياط", "LOWER"],
+  [6, "EG-DK", "Dakahlia", "الدقهلية", "LOWER"],
+  [7, "EG-SHR", "Sharqia", "الشرقية", "LOWER"],
+  [8, "EG-KB", "Qalyubia", "القليوبية", "LOWER"],
+  [9, "EG-KFS", "Kafr El Sheikh", "كفر الشيخ", "LOWER"],
+  [10, "EG-GH", "Gharbia", "الغربية", "LOWER"],
+  [11, "EG-MNF", "Monufia", "المنوفية", "LOWER"],
+  [12, "EG-BH", "Beheira", "البحيرة", "LOWER"],
+  [13, "EG-IS", "Ismailia", "الإسماعيلية", "CANAL"],
+  [14, "EG-GZ", "Giza", "الجيزة", "LOWER"],
+  [15, "EG-BNS", "Beni Suef", "بني سويف", "UPPER"],
+  [16, "EG-FYM", "Fayoum", "الفيوم", "UPPER"],
+  [17, "EG-MN", "Minya", "المنيا", "UPPER"],
+  [18, "EG-AST", "Asyut", "أسيوط", "UPPER"],
+  [19, "EG-SHG", "Sohag", "سوهاج", "UPPER"],
+  [20, "EG-KN", "Qena", "قنا", "UPPER"],
+  [21, "EG-ASN", "Aswan", "أسوان", "UPPER"],
+  [22, "EG-LX", "Luxor", "الأقصر", "UPPER"],
+  [23, "EG-BA", "Red Sea", "البحر الأحمر", "FRONTIER"],
+  [24, "EG-WAD", "New Valley", "الوادي الجديد", "FRONTIER"],
+  [25, "EG-MT", "Matrouh", "مطروح", "FRONTIER"],
+  [26, "EG-SIN", "North Sinai", "شمال سيناء", "SINAI"],
+  [27, "EG-JS", "South Sinai", "جنوب سيناء", "SINAI"],
+];
+
+async function ensureAdminUnit(data: {
+  governorateId: string;
+  parentId: string | null;
+  level: "CITY" | "MARKAZ" | "DISTRICT" | "NEIGHBORHOOD";
+  nameEn: string;
+  nameAr: string;
+  slug: string;
+  path: string;
+  centroidLat?: number;
+  centroidLng?: number;
+}) {
+  const existing = await prisma.adminUnit.findFirst({
+    where: { governorateId: data.governorateId, level: data.level, nameEn: data.nameEn, parentId: data.parentId },
+  });
+  if (existing) return existing;
+  return prisma.adminUnit.create({ data });
+}
+
+async function main() {
+  console.log("seeding governorates...");
+  for (const [code, isoCode, nameEn, nameAr, region] of GOVERNORATES) {
+    await prisma.governorate.upsert({
+      where: { code },
+      update: { isoCode, nameEn, nameAr, region },
+      create: { code, isoCode, nameEn, nameAr, region },
+    });
+  }
+  const count = await prisma.governorate.count();
+  if (count !== 27) throw new Error(`expected 27 governorates, found ${count}`);
+
+  const sohag = await prisma.governorate.findUniqueOrThrow({ where: { code: 19 } });
+
+  console.log("seeding Sohag geography...");
+  const sohagCity = await ensureAdminUnit({
+    governorateId: sohag.id,
+    parentId: null,
+    level: "CITY",
+    nameEn: "Sohag City",
+    nameAr: "مدينة سوهاج",
+    slug: "sohag-city",
+    path: "/sohag/sohag-city",
+    centroidLat: 26.5591,
+    centroidLng: 31.6957,
+  });
+  const manshaa = await ensureAdminUnit({
+    governorateId: sohag.id,
+    parentId: null,
+    level: "CITY",
+    nameEn: "El Manshaa",
+    nameAr: "المنشأة",
+    slug: "el-manshaa",
+    path: "/sohag/el-manshaa",
+    centroidLat: 26.4769,
+    centroidLng: 31.8031,
+  });
+
+  const districts: Array<[string, string, string]> = [
+    ["Al Shahid District", "حي الشهيد", "al-shahid"],
+    ["Al Zohour District", "حي الزهور", "al-zohour"],
+    ["Al Kawthar District", "حي الكوثر", "al-kawthar"],
+  ];
+  for (const [nameEn, nameAr, slug] of districts) {
+    await ensureAdminUnit({
+      governorateId: sohag.id,
+      parentId: sohagCity.id,
+      level: "DISTRICT",
+      nameEn,
+      nameAr,
+      slug,
+      path: `/sohag/sohag-city/${slug}`,
+    });
+  }
+
+  const kawthar = await prisma.adminUnit.findFirstOrThrow({
+    where: { slug: "al-kawthar", governorateId: sohag.id },
+  });
+
+  console.log("seeding commission rule...");
+  const existingPlatformRule = await prisma.commissionRule.findFirst({ where: { scope: "PLATFORM", effectiveTo: null } });
+  if (!existingPlatformRule) {
+    await prisma.commissionRule.create({
+      data: { scope: "PLATFORM", rateBps: 1000, basis: "GOODS_SUBTOTAL", fixedFeeMinor: 0n },
+    });
+  }
+
+  console.log("seeding merchants...");
+  const merchantSeeds = [
+    {
+      slug: "sohag-fresh-market",
+      legalName: "Sohag Fresh Market LLC",
+      nameEn: "Sohag Fresh Market",
+      nameAr: "سوق سوهاج الطازج",
+      phone: "+201000000001",
+      email: "fresh@example.com",
+      adminUnitId: sohagCity.id,
+      commissionBps: 1000,
+      products: [
+        { sku: "FR-001", nameEn: "Tomatoes 1kg", nameAr: "طماطم ١ كجم", price: 2500n, stock: 120 },
+        { sku: "FR-002", nameEn: "Potatoes 1kg", nameAr: "بطاطس ١ كجم", price: 1800n, stock: 200 },
+        { sku: "FR-003", nameEn: "Baladi Bread 5 pack", nameAr: "عيش بلدي ٥ أرغفة", price: 1000n, stock: 80 },
+      ],
+    },
+    {
+      slug: "manshaa-pharmacy",
+      legalName: "El Manshaa Pharmacy",
+      nameEn: "El Manshaa Pharmacy",
+      nameAr: "صيدلية المنشأة",
+      phone: "+201000000002",
+      email: "pharmacy@example.com",
+      adminUnitId: manshaa.id,
+      commissionBps: 800,
+      products: [
+        { sku: "PH-001", nameEn: "Paracetamol 500mg", nameAr: "باراسيتامول ٥٠٠ مجم", price: 1500n, stock: 300 },
+        { sku: "PH-002", nameEn: "Vitamin C 1000mg", nameAr: "فيتامين سي ١٠٠٠", price: 6500n, stock: 60 },
+      ],
+    },
+  ];
+
+  const merchantIds: string[] = [];
+  for (const seed of merchantSeeds) {
+    const merchant = await prisma.merchant.upsert({
+      where: { slug: seed.slug },
+      update: {},
+      create: {
+        slug: seed.slug,
+        legalName: seed.legalName,
+        nameEn: seed.nameEn,
+        nameAr: seed.nameAr,
+        phone: seed.phone,
+        email: seed.email,
+        status: "ACTIVE",
+        governorateId: sohag.id,
+        adminUnitId: seed.adminUnitId,
+        defaultCommissionBps: seed.commissionBps,
+        approvedAt: new Date(),
+      },
+    });
+    merchantIds.push(merchant.id);
+
+    const branch = await prisma.merchantBranch.upsert({
+      where: { id: `${merchant.id}-main` },
+      update: {},
+      create: {
+        id: `${merchant.id}-main`,
+        merchantId: merchant.id,
+        adminUnitId: seed.adminUnitId,
+        nameEn: `${seed.nameEn} - Main`,
+        nameAr: `${seed.nameAr} - الفرع الرئيسي`,
+        addressLine: "Al Thawra Street",
+        phone: seed.phone,
+      },
+    });
+
+    const zone = await prisma.deliveryZone.create({
+      data: {
+        merchantId: merchant.id,
+        nameEn: `${seed.nameEn} zone`,
+        nameAr: `منطقة ${seed.nameAr}`,
+        type: "ADMIN_UNIT",
+        adminUnitId: seed.adminUnitId,
+        feeRules: {
+          create: [
+            { minOrderMinor: 0n, maxOrderMinor: 20000n, feeMinor: 1500n, etaMinMinutes: 30, etaMaxMinutes: 45 },
+            { minOrderMinor: 20001n, feeMinor: 0n, etaMinMinutes: 35, etaMaxMinutes: 60 },
+          ],
+        },
+        branches: { create: [{ branchId: branch.id }] },
+      },
+    });
+    void zone;
+
+    const category = await prisma.category.create({
+      data: { merchantId: merchant.id, nameEn: "Essentials", nameAr: "أساسيات", sortOrder: 1 },
+    });
+
+    for (const p of seed.products) {
+      await prisma.product.upsert({
+        where: { merchantId_sku: { merchantId: merchant.id, sku: p.sku } },
+        update: {},
+        create: {
+          merchantId: merchant.id,
+          categoryId: category.id,
+          sku: p.sku,
+          nameEn: p.nameEn,
+          nameAr: p.nameAr,
+          priceMinor: p.price,
+          status: "ACTIVE",
+          trackStock: true,
+          stockQty: p.stock,
+        },
+      });
+    }
+
+    const balance = await prisma.merchantBalance.findFirst({ where: { merchantId: merchant.id } });
+    if (!balance) {
+      await prisma.merchantBalance.create({ data: { merchantId: merchant.id } });
+    }
+    const account = await prisma.ledgerAccount.findFirst({ where: { merchantId: merchant.id, type: "MERCHANT_PAYABLE" } });
+    if (!account) {
+      await prisma.ledgerAccount.create({
+        data: {
+          key: `MERCHANT_PAYABLE:${merchant.id}:EGP`,
+          type: "MERCHANT_PAYABLE",
+          merchantId: merchant.id,
+        },
+      });
+    }
+  }
+
+  for (const type of ["PLATFORM_REVENUE", "CASH_IN_TRANSIT", "DELIVERY_PAYABLE", "CUSTOMER_REFUND_CLEARING"] as const) {
+    const key = `${type}:platform:EGP`;
+    const exists = await prisma.ledgerAccount.findUnique({ where: { key } });
+    if (!exists) {
+      await prisma.ledgerAccount.create({ data: { key, type } });
+    }
+  }
+
+  console.log("seeding users...");
+  const customer = await prisma.user.upsert({
+    where: { phone: "+201200000001" },
+    update: {},
+    create: {
+      phone: "+201200000001",
+      email: "customer@example.com",
+      fullName: "Demo Customer",
+      passwordHash: hashPassword("Passw0rd!23"),
+      role: "CUSTOMER",
+      isPhoneVerified: true,
+    },
+  });
+
+  const ownerOne = await prisma.user.upsert({
+    where: { phone: "+201000000001" },
+    update: {},
+    create: {
+      phone: "+201000000001",
+      fullName: "Fresh Market Owner",
+      passwordHash: hashPassword("Passw0rd!23"),
+      role: "MERCHANT_USER",
+      isPhoneVerified: true,
+    },
+  });
+  const ownerTwo = await prisma.user.upsert({
+    where: { phone: "+201000000002" },
+    update: {},
+    create: {
+      phone: "+201000000002",
+      fullName: "Pharmacy Owner",
+      passwordHash: hashPassword("Passw0rd!23"),
+      role: "MERCHANT_USER",
+      isPhoneVerified: true,
+    },
+  });
+
+  await prisma.merchantMember.upsert({
+    where: { merchantId_userId: { merchantId: merchantIds[0]!, userId: ownerOne.id } },
+    update: {},
+    create: { merchantId: merchantIds[0]!, userId: ownerOne.id, role: "OWNER" },
+  });
+  await prisma.merchantMember.upsert({
+    where: { merchantId_userId: { merchantId: merchantIds[1]!, userId: ownerTwo.id } },
+    update: {},
+    create: { merchantId: merchantIds[1]!, userId: ownerTwo.id, role: "OWNER" },
+  });
+
+  await prisma.user.upsert({
+    where: { phone: "+201200000009" },
+    update: {},
+    create: {
+      phone: "+201200000009",
+      fullName: "Platform Admin",
+      passwordHash: hashPassword("Passw0rd!23"),
+      role: "ADMIN",
+      isPhoneVerified: true,
+    },
+  });
+
+  const existingAddress = await prisma.address.findFirst({ where: { customerId: customer.id } });
+  if (!existingAddress) {
+    await prisma.address.create({
+      data: {
+        customerId: customer.id,
+        adminUnitId: kawthar.id,
+        label: "Home",
+        street: "Al Thawra Street",
+        building: "12",
+        floor: "3",
+        apartment: "7",
+        phone: customer.phone,
+        isDefault: true,
+        lat: 26.5591,
+        lng: 31.6957,
+      },
+    });
+  }
+
+  await prisma.platformSetting.upsert({
+    where: { key: "platform.name" },
+    update: { value: { en: "Gari Go", ar: "جاري جو" } },
+    create: { key: "platform.name", value: { en: "Gari Go", ar: "جاري جو" } },
+  });
+
+  console.log("seed complete");
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

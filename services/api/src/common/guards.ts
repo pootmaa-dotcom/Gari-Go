@@ -1,0 +1,113 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { IS_PUBLIC, ROLES, type AuthUser } from "./context";
+import { TokenService } from "./tokens";
+import { PrismaService } from "./prisma.service";
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly tokens: TokenService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) return true;
+
+    const req = context.switchToHttp().getRequest();
+    const header = req.headers?.authorization;
+    if (typeof header !== "string" || !header.startsWith("Bearer ")) {
+      throw new UnauthorizedException("missing bearer token");
+    }
+    try {
+      const claims = this.tokens.verifyAccess(header.slice("Bearer ".length));
+      req.user = {
+        userId: claims.sub,
+        role: claims.role,
+        phone: claims.phone,
+        merchantIds: claims.merchants ?? [],
+      } satisfies AuthUser;
+      return true;
+    } catch {
+      throw new UnauthorizedException("invalid or expired token");
+    }
+  }
+}
+
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const required = this.reflector.getAllAndOverride<string[]>(ROLES, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!required || required.length === 0) return true;
+    const user = context.switchToHttp().getRequest().user as AuthUser | undefined;
+    if (!user) throw new UnauthorizedException();
+    if (!required.includes(user.role)) throw new ForbiddenException("role not allowed");
+    return true;
+  }
+}
+
+/**
+ * Resolves which merchant the request acts for and proves the user belongs to
+ * it. The merchant id comes from the X-Merchant-Id header; a user with exactly
+ * one membership may omit it. Membership is checked against the database on
+ * every request, not trusted from the token, so removing a staff member takes
+ * effect immediately.
+ */
+@Injectable()
+export class MerchantContextGuard implements CanActivate {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest();
+    const user = req.user as AuthUser | undefined;
+    if (!user) throw new UnauthorizedException();
+
+    const headerValue = req.headers["x-merchant-id"];
+    const requested = typeof headerValue === "string" ? headerValue : undefined;
+
+    if (requested) {
+      const membership = await this.prisma.runAsPlatform((tx) =>
+        tx.merchantMember.findFirst({
+          where: { userId: user.userId, merchantId: requested, isActive: true },
+          include: { merchant: { select: { status: true } } },
+        }),
+      );
+      if (!membership) throw new ForbiddenException("not a member of this merchant");
+      if (membership.merchant.status !== "ACTIVE") {
+        throw new ForbiddenException("merchant is not active");
+      }
+      req.merchantId = requested;
+      req.merchantRole = membership.role;
+      return true;
+    }
+
+    const memberships = await this.prisma.runAsPlatform((tx) =>
+      tx.merchantMember.findMany({
+        where: { userId: user.userId, isActive: true, merchant: { status: "ACTIVE" } },
+        select: { merchantId: true, role: true },
+      }),
+    );
+    if (memberships.length === 0) throw new ForbiddenException("no active merchant membership");
+    if (memberships.length > 1) {
+      throw new ForbiddenException("X-Merchant-Id header is required for users in several merchants");
+    }
+    req.merchantId = memberships[0]!.merchantId;
+    req.merchantRole = memberships[0]!.role;
+    return true;
+  }
+}
