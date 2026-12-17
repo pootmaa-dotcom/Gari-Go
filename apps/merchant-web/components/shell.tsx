@@ -10,6 +10,7 @@ const TABS = [
   { href: "/categories", label: "الأقسام" },
   { href: "/settings", label: "المتجر" },
   { href: "/settlements", label: "الحسابات" },
+  { href: "/pricing", label: "معاينة السعر" },
 ];
 
 export function Shell({ children, title }: { children: ReactNode; title: string }) {
