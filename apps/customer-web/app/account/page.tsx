@@ -94,7 +94,7 @@ export default function AccountPage() {
       <div className="rounded-3xl bg-brand-600 p-5 text-white">
         <p className="text-xs text-white/80">مرحبًا</p>
         <h1 className="text-xl font-black">{session.user.fullName}</h1>
-        <p className="text-xs text-white/80">{session.user.phone}</p>
+        <p className="text-xs text-white/80" dir="ltr">{session.user.phone}</p>
       </div>
 
       <h2 className="mb-2 mt-5 text-sm font-bold">عناويني</h2>

@@ -8,3 +8,10 @@ body {
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* The console has wide tables; keep the page from widening past the phone. */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}

@@ -200,16 +200,24 @@ export class OrdersService {
   }
 
   async forCustomer(customerId: string, orderId: string) {
+    // The order is read in customer scope; the merchant's name is public data
+    // read separately, because the merchants table is not visible to a customer
+    // session (row level security would refuse the join).
     const order = await this.prisma.runAsCustomer(customerId, (tx) =>
       tx.order.findFirst({
         where: { id: orderId, customerId },
-        include: { items: true, statusEvents: { orderBy: { createdAt: "asc" } }, merchant: { select: { nameAr: true, nameEn: true } } },
+        include: { items: true, statusEvents: { orderBy: { createdAt: "asc" } } },
       }),
     );
     if (!order) throw new NotFoundException("order not found");
+
+    const merchant = await this.prisma.runAsPlatform((tx) =>
+      tx.merchant.findUnique({ where: { id: order.merchantId }, select: { nameAr: true, nameEn: true } }),
+    );
+
     return {
       ...this.toDto(order),
-      merchant: { nameAr: order.merchant.nameAr, nameEn: order.merchant.nameEn },
+      merchant: { nameAr: merchant?.nameAr ?? "", nameEn: merchant?.nameEn ?? "" },
       items: order.items.map((i) => ({
         id: i.id,
         nameAr: i.nameArSnapshot,
