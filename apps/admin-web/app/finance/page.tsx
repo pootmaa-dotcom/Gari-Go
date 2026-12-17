@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Price } from "@gari-go/ui-web";
-import { apiFetch, type CommissionRuleRow, type SettlementRow } from "@/lib/api";
+import Link from "next/link";
+import { apiFetch, type SettlementRow } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
 const SETTLEMENT_AR: Record<string, string> = {
@@ -14,31 +15,15 @@ const SETTLEMENT_AR: Record<string, string> = {
 };
 
 export default function FinancePage() {
-  const [rules, setRules] = useState<CommissionRuleRow[]>([]);
   const [settlements, setSettlements] = useState<SettlementRow[]>([]);
   const [integrity, setIntegrity] = useState<{ balanced: boolean; debitMinor: number; creditMinor: number } | null>(null);
-  const [rate, setRate] = useState("10");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    void apiFetch<CommissionRuleRow[]>("/admin/commission-rules").then(setRules).catch(() => setRules([]));
     void apiFetch<SettlementRow[]>("/admin/settlements").then(setSettlements).catch(() => setSettlements([]));
     void apiFetch<typeof integrity>("/admin/finance/integrity").then(setIntegrity).catch(() => setIntegrity(null));
   }, []);
   useEffect(load, [load]);
-
-  async function addRule() {
-    setBusy(true);
-    try {
-      await apiFetch("/admin/commission-rules", {
-        method: "POST",
-        body: { scope: "PLATFORM", rateBps: Math.round(Number(rate) * 100), basis: "GOODS_SUBTOTAL" },
-      });
-      load();
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function pay(id: string) {
     setBusy(true);
@@ -59,29 +44,13 @@ export default function FinancePage() {
         </div>
       ) : null}
 
-      <h3 className="mb-2 text-sm font-bold">قواعد العمولة</h3>
-      <div className="mb-3 rounded-2xl bg-white p-3 shadow-card">
-        <div className="flex gap-2">
-          <input
-            className="h-10 flex-1 rounded-xl border border-ink-300 px-3 text-sm"
-            inputMode="decimal"
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
-            placeholder="نسبة %"
-          />
-          <button disabled={busy} onClick={addRule} className="h-10 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white disabled:bg-ink-300">
-            تحديث النسبة
-          </button>
+      <Link href="/fees" className="mb-3 flex items-center justify-between rounded-2xl bg-white p-3 shadow-card">
+        <div>
+          <p className="text-sm font-bold">الرسوم والضرائب</p>
+          <p className="text-[11px] text-ink-500">كل نسبة تُدخل هناك، وما لا نسبة له لا يُحسب</p>
         </div>
-        <ul className="mt-2 space-y-1 text-[11px] text-ink-500">
-          {rules.slice(0, 3).map((rule) => (
-            <li key={rule.id}>
-              {rule.scope === "PLATFORM" ? "كل المنصة" : rule.merchant} · {(rule.rateBps / 100).toFixed(2)}%{" "}
-              {rule.effectiveTo ? "(منتهية)" : "(سارية)"}
-            </li>
-          ))}
-        </ul>
-      </div>
+        <span className="text-ink-400">‹</span>
+      </Link>
 
       <h3 className="mb-2 text-sm font-bold">التسويات</h3>
       <div className="space-y-2">
