@@ -6,9 +6,12 @@ import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable } 
  * deployment needs the same counters in Redis, which is why the limit lives in
  * one guard rather than scattered through controllers.
  */
-const LIMITS: Array<{ pattern: RegExp; windowMs: number; max: number }> = [
+const LIMITS: Array<{ pattern: RegExp; windowMs: number; max: number; methods?: string[] }> = [
   { pattern: /\/auth\/(login|register|refresh)$/, windowMs: 5 * 60_000, max: 20 },
-  { pattern: /\/orders$/, windowMs: 60_000, max: 10 },
+  // creating an order costs work; reading the order list does not. Without the
+  // method check this also throttled GET /orders and GET /merchant/orders, so a
+  // merchant refreshing their queue ten times a minute was locked out.
+  { pattern: /\/orders$/, windowMs: 60_000, max: 10, methods: ["POST"] },
   { pattern: /\/webhooks\//, windowMs: 60_000, max: 120 },
 ];
 
@@ -19,7 +22,9 @@ export class ThrottleGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
     const url = String(req.url ?? "");
-    const rule = LIMITS.find((r) => r.pattern.test(url));
+    const rule = LIMITS.find(
+      (r) => r.pattern.test(url) && (!r.methods || r.methods.includes(String(req.method ?? "GET"))),
+    );
     if (!rule) return true;
 
     const key = `${req.ip ?? "unknown"}:${rule.pattern.source}`;

@@ -5,6 +5,7 @@ import { PrismaService } from "../../common/prisma.service";
 import { AuditService } from "../../common/audit.service";
 import { decimal, iso, money } from "../../common/serialize";
 import { requireEnum, requireInt, requireMinor, requireString } from "../../common/validation";
+import { FinanceService } from "../finance/finance.service";
 import { OrdersService } from "../orders/orders.service";
 
 @Controller("admin")
@@ -14,6 +15,7 @@ export class AdminController {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly audit: AuditService,
+    private readonly finance: FinanceService,
   ) {}
 
   /** Money figures are finance-only, on every route that carries one. */
@@ -78,6 +80,32 @@ export class AdminController {
       after: { status },
     });
     return { id: updated.id, status: updated.status };
+  }
+
+  @Get("finance/replay/:merchantId")
+  @RequirePermission("FINANCE_VIEW")
+  replay(@Param("merchantId") merchantId: string) {
+    return this.finance.replay(merchantId);
+  }
+
+  @Post("orders/:id/refund")
+  @RequirePermission("SETTLEMENTS_MANAGE")
+  async refund(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() body: Record<string, unknown>) {
+    const result = await this.finance.refund({
+      orderId: id,
+      amountMinor: Number(requireMinor(body.amountMinor, "amountMinor")),
+      reason: body.reason === undefined ? null : requireString(body.reason, "reason", { max: 300 }),
+      issuedBy: user.staffId ?? user.userId,
+      issuedByEmail: user.email ?? null,
+    });
+    await this.audit.record({
+      ...auditActor(user),
+      action: "ORDER_REFUNDED",
+      entityType: "order",
+      entityId: id,
+      after: { amountMinor: result.amountMinor, merchantShareMinor: result.merchantShareMinor },
+    });
+    return result;
   }
 
   @Get("settlements")

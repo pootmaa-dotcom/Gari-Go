@@ -717,6 +717,70 @@ async function main() {
   for (const dir of scanDirs) walk(dir);
   check("the customer app never points at the seller app or invites selling", offenders.length === 0, offenders.join(","));
 
+  console.log("\n16. refunds reverse in proportion, from the order's own numbers");
+  // deliver the commissioned order from section 13 so there is money to give back
+  for (const status of ["CONFIRMED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED"]) {
+    await call("PATCH", `/merchant/orders/${commissioned.body.id}/status`, { token: ownerToken, body: { status } });
+  }
+  const beforeRefund = await call("GET", "/merchant/finance/balance", { token: ownerToken, expectStatus: 200 });
+  const balanceBefore = beforeRefund.body?.availableMinor;
+
+  // an order that has not been delivered: nothing has been collected
+  const merchantOrders = await call("GET", "/merchant/orders", { token: ownerToken, expectStatus: 200 });
+  const undelivered = (merchantOrders.body ?? []).find(
+    (row) => row.status !== "DELIVERED" && row.status !== "REFUNDED" && !row.status.startsWith("CANCELLED"),
+  );
+  check("there is an undelivered order to test against", typeof undelivered?.id === "string", JSON.stringify((merchantOrders.body ?? []).map((r) => r.status)));
+  const tooEarly = await call("POST", `/admin/orders/${undelivered?.id}/refund`, {
+    token: adminToken,
+    body: { amountMinor: 100 },
+  });
+  check(
+    "a refund on an order that was never delivered is refused",
+    tooEarly.status === 400 || tooEarly.status === 403,
+    String(tooEarly.status),
+  );
+
+  const tooMuch = await call("POST", `/admin/orders/${commissioned.body.id}/refund`, {
+    token: adminToken,
+    body: { amountMinor: 999999 },
+  });
+  check("a refund larger than what was collected is refused", tooMuch.status === 400, String(tooMuch.status));
+
+  const refund = await call("POST", `/admin/orders/${commissioned.body.id}/refund`, {
+    token: adminToken,
+    body: { amountMinor: 1500, reason: "منتج تالف" },
+    expectStatus: 201,
+  });
+  // 1500 of a 7500 order: merchant 5400/7500, commission 600/7500, delivery 1500/7500
+  check("the merchant share is reversed in the order's own proportion", refund.body?.merchantShareMinor === 1080, String(refund.body?.merchantShareMinor));
+  check("the commission is reversed in the same proportion", refund.body?.commissionShareMinor === 120, String(refund.body?.commissionShareMinor));
+  check("the rest of the refund is the delivery share", refund.body?.deliveryShareMinor === 300, String(refund.body?.deliveryShareMinor));
+
+  const afterRefund = await call("GET", "/merchant/finance/balance", { token: ownerToken, expectStatus: 200 });
+  check(
+    "the merchant balance drops by exactly their share",
+    afterRefund.body?.availableMinor === balanceBefore - 1080,
+    `${balanceBefore} -> ${afterRefund.body?.availableMinor}`,
+  );
+
+  const integrityAfter = await call("GET", "/admin/finance/integrity", { token: adminToken, expectStatus: 200 });
+  check("the ledger still balances after a refund", integrityAfter.body?.balanced === true, JSON.stringify(integrityAfter.body));
+
+  const secondRefund = await call("POST", `/admin/orders/${commissioned.body.id}/refund`, {
+    token: adminToken,
+    body: { amountMinor: 6001 },
+  });
+  check("a second refund cannot exceed what is left", secondRefund.status === 400, String(secondRefund.status));
+
+  // replay: rebuild the merchant balance from its ledger lines and compare
+  const ledgerReplay = await call("GET", `/admin/finance/replay/${freshMerchantId}`, { token: adminToken, expectStatus: 200 });
+  check(
+    "replaying the merchant ledger from zero reproduces its balance",
+    ledgerReplay.body?.matches === true,
+    JSON.stringify(ledgerReplay.body),
+  );
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);

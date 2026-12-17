@@ -429,29 +429,29 @@ model Address {
 // ---------------------------------------------------------------------------
 
 model Merchant {
-  id                   String         @id @default(cuid())
-  slug                 String         @unique
-  legalName            String
-  nameEn               String
-  nameAr               String
-  status               MerchantStatus @default(DRAFT)
-  phone                String
-  email                String?
-  logoUrl              String?
-  coverUrl             String?
-  descriptionAr        String?
-  descriptionEn        String?
-  governorateId        String
-  adminUnitId          String?
-  rating               Decimal?       @db.Decimal(3, 2)
-  ratingCount          Int            @default(0)
-  sellerType           SellerType?
-  isVatRegistered      Boolean        @default(false)
-  taxRegistrationNo    String?
-  approvedAt           DateTime?
-  suspendedAt          DateTime?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  id                String         @id @default(cuid())
+  slug              String         @unique
+  legalName         String
+  nameEn            String
+  nameAr            String
+  status            MerchantStatus @default(DRAFT)
+  phone             String
+  email             String?
+  logoUrl           String?
+  coverUrl          String?
+  descriptionAr     String?
+  descriptionEn     String?
+  governorateId     String
+  adminUnitId       String?
+  rating            Decimal?       @db.Decimal(3, 2)
+  ratingCount       Int            @default(0)
+  sellerType        SellerType?
+  isVatRegistered   Boolean        @default(false)
+  taxRegistrationNo String?
+  approvedAt        DateTime?
+  suspendedAt       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   governorate     Governorate          @relation(fields: [governorateId], references: [id])
   adminUnit       AdminUnit?           @relation(fields: [adminUnitId], references: [id])
@@ -702,6 +702,7 @@ model Order {
   payments        Payment[]
   delivery        Delivery?
   settlementLines SettlementLine[]
+  refunds         Refund[]
 
   @@unique([customerId, idempotencyKey])
   @@index([merchantId, status])
@@ -807,6 +808,29 @@ model OutboxEvent {
 // triggers reject UPDATE and DELETE. Balances are projections that can be
 // rebuilt from the ledger at any time. See docs/04-finance.md.
 // ---------------------------------------------------------------------------
+
+/// A refund against a delivered order. It never edits the original journal
+/// entry; it posts its own reversing entry priced from the order's snapshot.
+model Refund {
+  id                   String   @id @default(cuid())
+  orderId              String
+  merchantId           String
+  amountMinor          BigInt
+  merchantShareMinor   BigInt
+  commissionShareMinor BigInt
+  deliveryShareMinor   BigInt
+  reason               String?
+  issuedBy             String?
+  issuedByEmail        String?
+  occurredAt           DateTime @default(now())
+  createdAt            DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+  @@index([merchantId, occurredAt])
+  @@map("refunds")
+}
 
 model CommissionRule {
   id            String          @id @default(cuid())
