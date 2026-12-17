@@ -1,6 +1,6 @@
 /**
  * Shared Tailwind preset for the three web apps.
- * Brand tokens live here so customer, merchant and admin stay consistent.
+ * Brand: Gari Go orange, taken from the reference pages in the repo.
  */
 /** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -8,39 +8,46 @@ module.exports = {
     extend: {
       colors: {
         brand: {
-          50: '#eef7ff',
-          100: '#d9edff',
-          200: '#bce0ff',
-          300: '#8ecdff',
-          400: '#59b0ff',
-          500: '#338ef7',
-          600: '#1f6fe0',
-          700: '#1a58b5',
-          800: '#1b4a90',
-          900: '#1b4076',
+          50: "#fff7ed",
+          100: "#ffedd5",
+          200: "#fed7aa",
+          300: "#fdba74",
+          400: "#fb923c",
+          500: "#f97316",
+          600: "#ea580c",
+          700: "#c2410c",
+          800: "#9a3412",
+          900: "#7c2d12",
         },
         sand: {
-          50: '#fbf7f0',
-          100: '#f5ecdc',
-          200: '#e9d7b8',
-          300: '#dcbd8d',
-          400: '#cf9f62',
-          500: '#c48743',
+          50: "#fdfaf6",
+          100: "#f7efe4",
+          200: "#eddcc4",
+          300: "#e0c49f",
+          400: "#d3a771",
+          500: "#c48b4c",
         },
         ink: {
-          900: '#0f172a',
-          700: '#334155',
-          500: '#64748b',
-          300: '#cbd5e1',
-          100: '#f1f5f9',
+          900: "#101828",
+          700: "#344054",
+          500: "#667085",
+          300: "#d0d5dd",
+          100: "#f2f4f7",
         },
+        success: "#12b76a",
+        danger: "#f04438",
       },
       fontFamily: {
-        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        sans: ["Cairo", "Tajawal", "system-ui", "sans-serif"],
       },
       borderRadius: {
-        xl: '0.9rem',
-        '2xl': '1.25rem',
+        xl: "0.9rem",
+        "2xl": "1.25rem",
+        "3xl": "1.75rem",
+      },
+      boxShadow: {
+        card: "0 1px 2px rgba(16,24,40,0.06), 0 1px 3px rgba(16,24,40,0.1)",
+        float: "0 -6px 24px rgba(16,24,40,0.12)",
       },
     },
   },

@@ -67,4 +67,5 @@ start the API, run the 71-check smoke test, stop.
 | [docs/06-geo.md](docs/06-geo.md) | 27 governorates and adding areas as data |
 | [docs/07-roadmap.md](docs/07-roadmap.md) | phases and what is deliberately not built yet |
 | [docs/08-local-development.md](docs/08-local-development.md) | running and testing |
+| [SECURITY.md](SECURITY.md) | what is enforced today, backups, what needs review |
 | [docs/09-security.md](docs/09-security.md) | threat model, what needs review before money moves |

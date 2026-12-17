@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { PrismaService } from "../../common/prisma.service";
 import { hashPassword, TokenService, verifyPassword } from "../../common/tokens";
 import { requireEgyptianPhone, requirePassword, requireString } from "../../common/validation";
@@ -38,13 +38,36 @@ export class AuthService {
     const password = requireString(input.password, "password", { max: 128 });
 
     const user = await this.prisma.runAsPlatform((tx) => tx.user.findUnique({ where: { phone } }));
+
+    // Lockout: five wrong passwords lock the account for fifteen minutes, and
+    // the check happens before the password is even compared.
+    if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      throw new HttpException("too many failed attempts, try again later", HttpStatus.TOO_MANY_REQUESTS);
+    }
+
     // Same error for unknown phone and wrong password: do not leak which
     // numbers have accounts.
     if (!user || !user.isActive || !verifyPassword(password, user.passwordHash)) {
+      if (user) {
+        const failed = user.failedLoginCount + 1;
+        await this.prisma.runAsPlatform((tx) =>
+          tx.user.update({
+            where: { id: user.id },
+            data: {
+              failedLoginCount: failed,
+              lockedUntil: failed >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null,
+            },
+          }),
+        );
+      }
       throw new UnauthorizedException("phone or password is incorrect");
     }
+
     await this.prisma.runAsPlatform((tx) =>
-      tx.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
+      tx.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null },
+      }),
     );
     return this.issue(user.id);
   }

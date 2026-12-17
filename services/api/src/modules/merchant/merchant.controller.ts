@@ -22,6 +22,31 @@ export class MerchantController {
     return this.merchants.profile(ctx.merchantId);
   }
 
+  @Get("categories")
+  categories(@CurrentMerchant() ctx: MerchantContext) {
+    return this.merchants.categories(ctx.merchantId);
+  }
+
+  @Post("categories")
+  createCategory(@CurrentMerchant() ctx: MerchantContext, @Body() body: Record<string, unknown>) {
+    return this.merchants.createCategory(ctx.merchantId, body);
+  }
+
+  @Get("settings")
+  settings(@CurrentMerchant() ctx: MerchantContext) {
+    return this.merchants.settings(ctx.merchantId);
+  }
+
+  @Patch("settings")
+  updateSettings(@CurrentMerchant() ctx: MerchantContext, @Body() body: Record<string, unknown>) {
+    return this.merchants.updateSettings(ctx.merchantId, body);
+  }
+
+  @Get("settlements")
+  settlements(@CurrentMerchant() ctx: MerchantContext) {
+    return this.merchants.settlements(ctx.merchantId);
+  }
+
   @Get("products")
   products(@CurrentMerchant() ctx: MerchantContext) {
     return this.merchants.products(ctx.merchantId);
@@ -30,6 +55,11 @@ export class MerchantController {
   @Post("products")
   createProduct(@CurrentMerchant() ctx: MerchantContext, @Body() body: Record<string, unknown>) {
     return this.merchants.createProduct(ctx.merchantId, body);
+  }
+
+  @Post("products/:id/image")
+  uploadImage(@CurrentMerchant() ctx: MerchantContext, @Param("id") id: string, @Body() body: Record<string, unknown>) {
+    return this.merchants.uploadImage(ctx.merchantId, id, body.dataUrl);
   }
 
   @Patch("products/:id")

@@ -9,3 +9,6 @@
 body {
   @apply bg-sand-50 text-ink-900 antialiased;
 }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

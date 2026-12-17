@@ -1,163 +1,106 @@
 "use client";
+import { useCallback, useEffect, useState } from "react";
+import { Price } from "@gari-go/ui-web";
+import { STATUS_AR, apiFetch, type Balance, type MerchantOrder } from "@/lib/api";
+import { Shell } from "@/components/shell";
 
-import { useEffect, useState } from "react";
-import { Card, EmptyState, Price, StatusBadge } from "@gari-go/ui-web";
-import { readSession, saveSession, type Session } from "@/lib/session";
+const NEXT_ACTION: Record<string, { label: string; next: string; tone: string }> = {
+  AWAITING_MERCHANT: { label: "قبول الطلب", next: "CONFIRMED", tone: "bg-brand-600 text-white" },
+  CONFIRMED: { label: "ابدأ التحضير", next: "PREPARING", tone: "bg-brand-600 text-white" },
+  PREPARING: { label: "جاهز للمندوب", next: "READY_FOR_PICKUP", tone: "bg-brand-600 text-white" },
+  READY_FOR_PICKUP: { label: "خرج مع المندوب", next: "OUT_FOR_DELIVERY", tone: "bg-ink-900 text-white" },
+  OUT_FOR_DELIVERY: { label: "تم التسليم", next: "DELIVERED", tone: "bg-success text-white" },
+};
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
-
-interface OrderRow {
-  id: string;
-  code: string;
-  status: string;
-  totalMinor: number;
-  merchantNetMinor: number;
-}
-
-interface Balance {
-  availableMinor: number;
-  pendingMinor: number;
-  lifetimeCommissionMinor: number;
-}
-
-export default function MerchantConsole() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [phone, setPhone] = useState("+201000000001");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [orders, setOrders] = useState<OrderRow[]>([]);
+export default function DashboardPage() {
+  const [orders, setOrders] = useState<MerchantOrder[]>([]);
   const [balance, setBalance] = useState<Balance | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setSession(readSession());
+  const load = useCallback(() => {
+    void apiFetch<MerchantOrder[]>("/merchant/orders").then(setOrders).catch(() => setOrders([]));
+    void apiFetch<Balance>("/merchant/finance/balance").then(setBalance).catch(() => setBalance(null));
   }, []);
 
-  useEffect(() => {
-    if (!session) return;
-    const headers = {
-      authorization: `Bearer ${session.accessToken}`,
-      "x-merchant-id": session.merchantId,
-    };
-    void fetch(`${API}/merchant/orders`, { headers })
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setOrders)
-      .catch(() => setOrders([]));
-    void fetch(`${API}/merchant/finance/balance`, { headers })
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setBalance)
-      .catch(() => setBalance(null));
-  }, [session]);
+  useEffect(load, [load]);
 
-  async function login(event: React.FormEvent) {
-    event.preventDefault();
-    setError(null);
-    const res = await fetch(`${API}/auth/login`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ phone, password }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(typeof body.message === "string" ? body.message : "تعذر تسجيل الدخول");
-      return;
+  async function move(order: MerchantOrder, status: string) {
+    setBusyId(order.id);
+    try {
+      await apiFetch(`/merchant/orders/${order.id}/status`, { method: "PATCH", body: { status } });
+      load();
+    } finally {
+      setBusyId(null);
     }
-    const merchantId = body.user?.merchantIds?.[0];
-    if (!merchantId) {
-      setError("هذا الحساب ليس مرتبطًا بأي متجر");
-      return;
-    }
-    const next: Session = {
-      accessToken: body.accessToken,
-      refreshToken: body.refreshToken,
-      merchantId,
-      name: body.user.fullName,
-    };
-    saveSession(next);
-    setSession(next);
   }
 
-  if (!session) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-5">
-        <h1 className="mb-1 text-2xl font-extrabold">لوحة التاجر</h1>
-        <p className="mb-6 text-sm text-ink-500">Gari Go Merchant</p>
-        <form onSubmit={login} className="space-y-3">
-          <input
-            className="h-11 w-full rounded-xl border border-ink-300 px-3"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="01xxxxxxxxx"
-            inputMode="tel"
-          />
-          <input
-            className="h-11 w-full rounded-xl border border-ink-300 px-3"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="كلمة السر"
-          />
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          <button className="h-11 w-full rounded-xl bg-brand-600 font-semibold text-white" type="submit">
-            دخول
-          </button>
-        </form>
-      </main>
-    );
-  }
+  const open = orders.filter((o) => !o.status.startsWith("CANCELLED") && o.status !== "DELIVERED");
 
   return (
-    <main className="mx-auto max-w-4xl px-5 py-8">
-      <header className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold">لوحة التاجر</h1>
-          <p className="text-sm text-ink-500">{session.name}</p>
-        </div>
-        <button
-          className="text-sm text-ink-500 underline"
-          onClick={() => {
-            window.localStorage.clear();
-            setSession(null);
-          }}
-        >
-          خروج
-        </button>
-      </header>
-
+    <Shell title="طلبات اليوم">
       {balance ? (
-        <section className="mb-6 grid gap-3 sm:grid-cols-3">
-          <Card>
-            <p className="text-xs text-ink-500">متاح للتحويل</p>
+        <div className="mb-4 grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-white p-3 shadow-card">
+            <p className="text-[11px] text-ink-500">متاح للتحويل</p>
             <Price minor={balance.availableMinor} locale="ar" />
-          </Card>
-          <Card>
-            <p className="text-xs text-ink-500">قيد التسوية</p>
+          </div>
+          <div className="rounded-2xl bg-white p-3 shadow-card">
+            <p className="text-[11px] text-ink-500">قيد التسوية</p>
             <Price minor={balance.pendingMinor} locale="ar" />
-          </Card>
-          <Card>
-            <p className="text-xs text-ink-500">عمولات مدفوعة</p>
-            <Price minor={balance.lifetimeCommissionMinor} locale="ar" />
-          </Card>
-        </section>
+          </div>
+        </div>
       ) : null}
 
-      <h2 className="mb-3 text-lg font-bold">الطلبات</h2>
-      {orders.length === 0 ? (
-        <EmptyState title="لا توجد طلبات بعد" description="ستظهر الطلبات الجديدة هنا مباشرة." />
-      ) : (
-        <ul className="space-y-2">
-          {orders.map((order) => (
-            <li key={order.id} className="flex items-center justify-between rounded-xl bg-white p-4">
-              <div>
-                <p className="font-semibold">{order.code}</p>
-                <p className="text-sm text-ink-500">
-                  صافي لك: <Price minor={order.merchantNetMinor} locale="ar" />
-                </p>
+      <h3 className="mb-2 text-sm font-bold">طلبات جارية ({open.length})</h3>
+      <div className="space-y-2.5">
+        {orders.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-ink-300 bg-white p-6 text-center text-sm text-ink-500">
+            لا توجد طلبات بعد
+          </p>
+        ) : (
+          orders.map((order) => {
+            const action = NEXT_ACTION[order.status];
+            return (
+              <div key={order.id} className="rounded-2xl bg-white p-3 shadow-card">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-bold">{order.code}</p>
+                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">
+                    {STATUS_AR[order.status] ?? order.status}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between text-xs text-ink-500">
+                  <span>{order.itemCount} عنصر · {order.paymentMethod === "CASH_ON_DELIVERY" ? "كاش" : "كارت"}</span>
+                  <Price minor={order.totalMinor} locale="ar" />
+                </div>
+                <div className="mt-2 flex items-center justify-between rounded-xl bg-sand-50 px-3 py-2 text-[11px]">
+                  <span className="text-ink-500">صافي لك</span>
+                  <Price minor={order.merchantNetMinor} locale="ar" />
+                </div>
+                {action ? (
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      disabled={busyId === order.id}
+                      onClick={() => move(order, action.next)}
+                      className={`h-9 flex-1 rounded-xl text-xs font-bold ${action.tone} disabled:opacity-60`}
+                    >
+                      {action.label}
+                    </button>
+                    {order.status === "AWAITING_MERCHANT" ? (
+                      <button
+                        disabled={busyId === order.id}
+                        onClick={() => move(order, "CANCELLED_BY_MERCHANT")}
+                        className="h-9 rounded-xl border border-ink-300 px-3 text-xs font-bold text-ink-700"
+                      >
+                        رفض
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-              <StatusBadge status={order.status} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+            );
+          })
+        )}
+      </div>
+    </Shell>
   );
 }

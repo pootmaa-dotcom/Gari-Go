@@ -1,4 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { PrismaService } from "../../common/prisma.service";
 import { money, iso } from "../../common/serialize";
 import { requireEnum, requireInt, requireMinor, requireString } from "../../common/validation";
@@ -57,6 +60,101 @@ export class MerchantService {
     }));
   }
 
+  async categories(merchantId: string) {
+    const rows = await this.prisma.runAsMerchant(merchantId, (tx) =>
+      tx.category.findMany({
+        where: { merchantId },
+        orderBy: [{ sortOrder: "asc" }, { nameEn: "asc" }],
+        include: { _count: { select: { products: true } } },
+      }),
+    );
+    return rows.map((c) => ({
+      id: c.id,
+      nameEn: c.nameEn,
+      nameAr: c.nameAr,
+      isActive: c.isActive,
+      productCount: c._count.products,
+    }));
+  }
+
+  async createCategory(merchantId: string, body: Record<string, unknown>) {
+    const nameEn = requireString(body.nameEn, "nameEn", { max: 120 });
+    const nameAr = requireString(body.nameAr, "nameAr", { max: 120 });
+    const created = await this.prisma.runAsMerchant(merchantId, (tx) =>
+      tx.category.create({ data: { merchantId, nameEn, nameAr } }),
+    );
+    return { id: created.id, nameEn: created.nameEn, nameAr: created.nameAr };
+  }
+
+  /** Store settings: open/closed, prep time, delivery fee and minimum order. */
+  async settings(merchantId: string) {
+    return this.prisma.runAsMerchant(merchantId, async (tx) => {
+      const branch = await tx.merchantBranch.findFirst({ where: { merchantId } });
+      const zone = await tx.deliveryZone.findFirst({
+        where: { merchantId, isActive: true },
+        include: { feeRules: { orderBy: { minOrderMinor: "asc" } } },
+      });
+      const rule = zone?.feeRules[0];
+      return {
+        branchId: branch?.id ?? null,
+        isOpen: branch?.isActive ?? false,
+        prepTimeMinutes: branch?.prepTimeMinutes ?? 20,
+        zoneId: zone?.id ?? null,
+        deliveryFeeMinor: money(rule?.feeMinor ?? 0n),
+        minOrderMinor: money(rule?.minOrderMinor ?? 0n),
+        etaMinMinutes: rule?.etaMinMinutes ?? 30,
+        etaMaxMinutes: rule?.etaMaxMinutes ?? 60,
+      };
+    });
+  }
+
+  async updateSettings(merchantId: string, body: Record<string, unknown>) {
+    return this.prisma.runAsMerchant(merchantId, async (tx) => {
+      const branch = await tx.merchantBranch.findFirst({ where: { merchantId } });
+      if (!branch) throw new NotFoundException("branch not found");
+      if (body.isOpen !== undefined) {
+        await tx.merchantBranch.update({ where: { id: branch.id }, data: { isActive: Boolean(body.isOpen) } });
+      }
+      if (body.prepTimeMinutes !== undefined) {
+        await tx.merchantBranch.update({
+          where: { id: branch.id },
+          data: { prepTimeMinutes: requireInt(body.prepTimeMinutes, "prepTimeMinutes", { min: 1, max: 240 }) },
+        });
+      }
+      const zone = await tx.deliveryZone.findFirst({
+        where: { merchantId, isActive: true },
+        include: { feeRules: { orderBy: { minOrderMinor: "asc" } } },
+      });
+      const rule = zone?.feeRules[0];
+      if (rule && (body.deliveryFeeMinor !== undefined || body.minOrderMinor !== undefined)) {
+        await tx.deliveryFeeRule.update({
+          where: { id: rule.id },
+          data: {
+            feeMinor: body.deliveryFeeMinor === undefined ? rule.feeMinor : requireMinor(body.deliveryFeeMinor, "deliveryFeeMinor"),
+            minOrderMinor:
+              body.minOrderMinor === undefined ? rule.minOrderMinor : requireMinor(body.minOrderMinor, "minOrderMinor"),
+          },
+        });
+      }
+      return this.settings(merchantId);
+    });
+  }
+
+  async settlements(merchantId: string) {
+    const rows = await this.prisma.runAsMerchant(merchantId, (tx) =>
+      tx.settlement.findMany({ where: { merchantId }, orderBy: { createdAt: "desc" }, take: 50 }),
+    );
+    return rows.map((s) => ({
+      id: s.id,
+      code: s.code,
+      status: s.status,
+      netMinor: money(s.netMinor),
+      orderCount: s.orderCount,
+      periodStart: iso(s.periodStart),
+      periodEnd: iso(s.periodEnd),
+    }));
+  }
+
   async createProduct(merchantId: string, body: Record<string, unknown>) {
     const nameEn = requireString(body.nameEn, "nameEn", { max: 200 });
     const nameAr = requireString(body.nameAr, "nameAr", { max: 200 });
@@ -80,6 +178,30 @@ export class MerchantService {
       }),
     );
     return { id: created.id, nameEn: created.nameEn, priceMinor: money(created.priceMinor), status: created.status };
+  }
+
+  /** Stores a product photo as a file on disk and points the product at it. */
+  async uploadImage(merchantId: string, productId: string, dataUrl: unknown) {
+    if (typeof dataUrl !== "string") throw new BadRequestException("dataUrl is required");
+    const match = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+    if (!match) throw new BadRequestException("image must be a base64 png, jpeg or webp data URL");
+    const [, mime, ext, base64] = match;
+    const buffer = Buffer.from(base64!, "base64");
+    if (buffer.byteLength > 400_000) throw new BadRequestException("image must be smaller than 400 KB");
+
+    const dir = join(process.cwd(), "public", "uploads");
+    await mkdir(dir, { recursive: true });
+    const filename = `${productId}-${randomUUID().slice(0, 8)}.${ext}`;
+    await writeFile(join(dir, filename), buffer);
+
+    const imageUrl = `/uploads/${filename}`;
+    await this.prisma.runAsMerchant(merchantId, async (tx) => {
+      const product = await tx.product.findFirst({ where: { id: productId, merchantId } });
+      if (!product) throw new NotFoundException("product not found");
+      await tx.product.update({ where: { id: productId }, data: { imageUrl } });
+    });
+    void mime;
+    return { imageUrl };
   }
 
   async updateProduct(merchantId: string, productId: string, body: Record<string, unknown>) {

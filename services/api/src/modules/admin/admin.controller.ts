@@ -1,15 +1,21 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { CurrentUser, Roles, type AuthUser } from "../../common/context";
 import { RolesGuard } from "../../common/guards";
 import { PrismaService } from "../../common/prisma.service";
+import { AuditService } from "../../common/audit.service";
 import { decimal, iso, money } from "../../common/serialize";
-import { requireEnum, requireString } from "../../common/validation";
+import { requireEnum, requireInt, requireMinor, requireString } from "../../common/validation";
+import { OrdersService } from "../orders/orders.service";
 
 @Controller("admin")
 @UseGuards(RolesGuard)
 @Roles("ADMIN", "SUPPORT")
 export class AdminController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrdersService,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get("merchants")
   async merchants(@Query("status") status?: string) {
@@ -57,18 +63,14 @@ export class AdminController {
         },
       }),
     );
-    await this.prisma.runAsPlatform((tx) =>
-      tx.adminAuditLog.create({
-        data: {
-          actorId: user.userId,
-          action: "MERCHANT_STATUS_CHANGED",
-          entityType: "merchant",
-          entityId: id,
-          before: { status: before?.status ?? null },
-          after: { status },
-        },
-      }),
-    );
+    await this.audit.record({
+      actorId: user.userId,
+      action: "MERCHANT_STATUS_CHANGED",
+      entityType: "merchant",
+      entityId: id,
+      before: { status: before?.status ?? null },
+      after: { status },
+    });
     return { id: updated.id, status: updated.status };
   }
 
@@ -90,6 +92,157 @@ export class AdminController {
       orderCount: s.orderCount,
       periodStart: iso(s.periodStart),
       periodEnd: iso(s.periodEnd),
+    }));
+  }
+
+  @Get("orders")
+  async listOrders(@Query("status") status?: string) {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.order.findMany({
+        where: status ? { status: status as never } : {},
+        orderBy: { placedAt: "desc" },
+        take: 60,
+        include: { merchant: { select: { nameEn: true, nameAr: true } }, items: { select: { quantity: true } } },
+      }),
+    );
+    return rows.map((o) => ({
+      id: o.id,
+      code: o.code,
+      status: o.status,
+      merchant: o.merchant.nameEn,
+      totalMinor: money(o.totalMinor),
+      commissionMinor: money(o.commissionMinor),
+      itemCount: o.items.reduce((a, i) => a + i.quantity, 0),
+      placedAt: iso(o.placedAt),
+      paymentMethod: o.paymentMethod,
+    }));
+  }
+
+  @Post("orders/:id/status")
+  async setOrderStatus(
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>,
+    @CurrentUser() user: AuthUser,
+  ) {
+    const order = await this.prisma.runAsPlatform((tx) => tx.order.findUnique({ where: { id } }));
+    if (!order) throw new NotFoundException("order not found");
+    const result = await this.orders.updateStatus(order.merchantId, id, body.status, user.userId, "admin action");
+    await this.audit.record({
+      actorId: user.userId,
+      action: "ORDER_STATUS_CHANGED_BY_ADMIN",
+      entityType: "order",
+      entityId: id,
+      before: { status: order.status },
+      after: { status: body.status },
+    });
+    return result;
+  }
+
+  @Get("commission-rules")
+  async commissionRules() {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.commissionRule.findMany({
+        orderBy: [{ effectiveFrom: "desc" }],
+        take: 50,
+        include: { merchant: { select: { nameEn: true } } },
+      }),
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      scope: r.scope,
+      merchant: r.merchant?.nameEn ?? null,
+      rateBps: r.rateBps,
+      fixedFeeMinor: money(r.fixedFeeMinor),
+      basis: r.basis,
+      effectiveFrom: iso(r.effectiveFrom),
+      effectiveTo: iso(r.effectiveTo),
+    }));
+  }
+
+  @Post("commission-rules")
+  async createCommissionRule(@Body() body: Record<string, unknown>, @CurrentUser() user: AuthUser) {
+    const rateBps = requireInt(body.rateBps, "rateBps", { min: 0, max: 10000 });
+    const scope = requireEnum(body.scope ?? "PLATFORM", "scope", ["PLATFORM", "MERCHANT", "CATEGORY"] as const);
+    const merchantId = scope === "MERCHANT" ? requireString(body.merchantId, "merchantId", { max: 40 }) : null;
+    const created = await this.prisma.runAsPlatform(async (tx) => {
+      // Close the previous rule of the same scope so history stays clean.
+      await tx.commissionRule.updateMany({
+        where: { scope, merchantId, effectiveTo: null },
+        data: { effectiveTo: new Date() },
+      });
+      return tx.commissionRule.create({
+        data: {
+          scope,
+          merchantId,
+          rateBps,
+          fixedFeeMinor: body.fixedFeeMinor === undefined ? 0n : requireMinor(body.fixedFeeMinor, "fixedFeeMinor"),
+          basis: (body.basis === "GOODS_PLUS_DELIVERY" ? "GOODS_PLUS_DELIVERY" : "GOODS_SUBTOTAL") as never,
+          createdById: user.userId,
+        },
+      });
+    });
+    await this.audit.record({
+      actorId: user.userId,
+      action: "COMMISSION_RULE_CREATED",
+      entityType: "commission_rule",
+      entityId: created.id,
+      after: { scope: created.scope, merchantId, rateBps: created.rateBps },
+    });
+    return { id: created.id, scope: created.scope, rateBps: created.rateBps };
+  }
+
+  @Get("zones")
+  async zones() {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.deliveryZone.findMany({
+        orderBy: { createdAt: "asc" },
+        take: 100,
+        include: {
+          adminUnit: { select: { nameEn: true, nameAr: true, level: true, governorate: { select: { nameEn: true, code: true } } } },
+          merchant: { select: { nameEn: true } },
+          feeRules: { orderBy: { minOrderMinor: "asc" } },
+        },
+      }),
+    );
+    return rows.map((z) => ({
+      id: z.id,
+      nameEn: z.nameEn,
+      nameAr: z.nameAr,
+      merchant: z.merchant?.nameEn ?? "Platform",
+      governorate: z.adminUnit?.governorate.nameEn ?? "—",
+      area: z.adminUnit?.nameEn ?? "—",
+      level: z.adminUnit?.level ?? "—",
+      feeRules: z.feeRules.map((r) => ({
+        minOrderMinor: money(r.minOrderMinor),
+        maxOrderMinor: r.maxOrderMinor === null ? null : money(r.maxOrderMinor),
+        feeMinor: money(r.feeMinor),
+        etaMinMinutes: r.etaMinMinutes,
+        etaMaxMinutes: r.etaMaxMinutes,
+      })),
+    }));
+  }
+
+  @Get("users")
+  async users() {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.user.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 60,
+        select: {
+          id: true, fullName: true, phone: true, role: true, isActive: true, createdAt: true,
+          merchantMembers: { select: { role: true, merchant: { select: { nameEn: true } } } },
+        },
+      }),
+    );
+    return rows.map((u) => ({
+      id: u.id,
+      fullName: u.fullName,
+      phone: u.phone,
+      role: u.role,
+      isActive: u.isActive,
+      merchant: u.merchantMembers[0]?.merchant.nameEn ?? null,
+      merchantRole: u.merchantMembers[0]?.role ?? null,
+      createdAt: iso(u.createdAt),
     }));
   }
 

@@ -28,11 +28,13 @@ export class CatalogService {
     );
 
     return rows.map((m) => {
+      // Show the fee a normal basket pays: the band that starts at zero.
       const rules = m.deliveryZones[0]?.feeRules ?? [];
-      const cheapest = rules.reduce<bigint | null>(
-        (min, r) => (min === null || r.feeMinor < min ? r.feeMinor : min),
+      const baseRule = rules.reduce<{ feeMinor: bigint; minOrderMinor: bigint } | null>(
+        (best, r) => (best === null || r.minOrderMinor < best.minOrderMinor ? r : best),
         null,
       );
+      const cheapest = baseRule?.feeMinor ?? null;
       return {
         id: m.id,
         slug: m.slug,
@@ -46,6 +48,27 @@ export class CatalogService {
         minOrderMinor: 0,
       };
     });
+  }
+
+  /** Platform-wide category chips, with how many active products each holds. */
+  async categories(governorateCode?: number) {
+    const rows = await this.prisma.runAsPlatform((tx) =>
+      tx.category.findMany({
+        where: {
+          isActive: true,
+          merchant: { status: "ACTIVE", ...(governorateCode ? { governorate: { code: governorateCode } } : {}) },
+        },
+        select: { nameAr: true, nameEn: true, _count: { select: { products: true } } },
+      }),
+    );
+    const merged = new Map<string, { nameAr: string; nameEn: string; productCount: number }>();
+    for (const row of rows) {
+      const key = row.nameEn.toLowerCase();
+      const current = merged.get(key);
+      if (current) current.productCount += row._count.products;
+      else merged.set(key, { nameAr: row.nameAr, nameEn: row.nameEn, productCount: row._count.products });
+    }
+    return [...merged.values()].sort((a, b) => b.productCount - a.productCount);
   }
 
   async merchantBySlug(slug: string) {

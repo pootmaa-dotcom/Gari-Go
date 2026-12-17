@@ -14,6 +14,7 @@ export DATABASE_URL="${DATABASE_URL:-postgresql://gari_app@127.0.0.1:55432/gari_
 export DATABASE_URL_MIGRATE="${DATABASE_URL_MIGRATE:-postgresql://postgres@127.0.0.1:55432/gari_go?schema=public}"
 export API_PORT="${API_PORT:-4000}"
 export API_GLOBAL_PREFIX="${API_GLOBAL_PREFIX:-api/v1}"
+export WEB_ORIGIN="${WEB_ORIGIN:-http://localhost:3000,http://localhost:3001,http://localhost:3002}"
 export JWT_ACCESS_SECRET="${JWT_ACCESS_SECRET:-local-dev-access-secret}"
 export JWT_REFRESH_SECRET="${JWT_REFRESH_SECRET:-local-dev-refresh-secret}"
 export KASHIER_MODE="${KASHIER_MODE:-local-stub}"

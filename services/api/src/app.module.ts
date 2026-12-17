@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { PrismaModule } from "./common/prisma.module";
 import { AuthGuard, RolesGuard } from "./common/guards";
+import { ThrottleGuard } from "./common/throttle.guard";
 import { AdminModule } from "./modules/admin/admin.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
@@ -26,6 +27,7 @@ import { PaymentsModule } from "./modules/payments/payments.module";
     AdminModule,
   ],
   providers: [
+    { provide: APP_GUARD, useClass: ThrottleGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
