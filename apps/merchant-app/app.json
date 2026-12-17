@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Gari Go Merchant",
+    "slug": "merchant-app",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": false },
+    "android": { "package": "com.garigo.merchantapp" }
+  }
+}

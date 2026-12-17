@@ -1,0 +1,260 @@
+#!/usr/bin/env node
+/**
+ * End-to-end smoke test for the Gari Go API.
+ *
+ * It exercises the real database through the real HTTP API: geography,
+ * authentication, catalog, a cash-on-delivery order, the commission and ledger
+ * postings, per-merchant isolation, the settlement preview and the Kashier
+ * webhook guards (signature, replay, duplicate).
+ *
+ * Usage:  node scripts/smoke.mjs [baseUrl]
+ * Needs the API running and the database seeded.
+ */
+import { createHmac } from "node:crypto";
+
+const BASE = (process.argv[2] ?? process.env.SMOKE_BASE_URL ?? "http://localhost:4000/api/v1").replace(/\/$/, "");
+const WEBHOOK_SECRET = process.env.KASHIER_WEBHOOK_SECRET ?? "local-test-webhook-secret";
+
+let passed = 0;
+const failures = [];
+
+function check(name, condition, detail = "") {
+  if (condition) {
+    passed += 1;
+    console.log(`  PASS  ${name}`);
+  } else {
+    failures.push(`${name}${detail ? ` :: ${detail}` : ""}`);
+    console.log(`  FAIL  ${name}${detail ? ` :: ${detail}` : ""}`);
+  }
+}
+
+async function call(method, path, { token, body, headers = {}, expectStatus } = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      accept: "application/json",
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = { raw: text };
+  }
+  if (expectStatus !== undefined) {
+    check(`${method} ${path} -> ${expectStatus}`, res.status === expectStatus, `got ${res.status} ${text.slice(0, 200)}`);
+  }
+  return { status: res.status, body: json };
+}
+
+function canonical(payload) {
+  return Object.keys(payload)
+    .sort()
+    .filter((k) => k !== "signature" && k !== "mode")
+    .filter((k) => payload[k] !== null && payload[k] !== undefined && payload[k] !== "")
+    .map((k) => `${k}=${payload[k]}`)
+    .join("&");
+}
+
+function sign(payload) {
+  return createHmac("sha256", WEBHOOK_SECRET).update(canonical(payload), "utf8").digest("hex");
+}
+
+async function main() {
+  console.log(`Gari Go smoke test against ${BASE}\n`);
+
+  console.log("1. health and database");
+  const health = await call("GET", "/health", { expectStatus: 200 });
+  check("database is up", health.body?.database === "up", JSON.stringify(health.body));
+  check("27 governorates seeded", health.body?.governorates === 27, String(health.body?.governorates));
+  check("redis is not required", health.body?.redisRequired === false);
+
+  console.log("\n2. geography");
+  const govs = await call("GET", "/geo/governorates", { expectStatus: 200 });
+  check("governorate list has 27 entries", govs.body?.governorates?.length === 27, String(govs.body?.governorates?.length));
+  check("Sohag is code 19", govs.body?.governorates?.find((g) => g.code === 19)?.nameEn === "Sohag");
+  const units = await call("GET", "/geo/governorates/19/units", { expectStatus: 200 });
+  const cityNames = (units.body?.units ?? []).map((u) => u.nameEn);
+  check("Sohag City present as data", cityNames.includes("Sohag City"), cityNames.join(","));
+  const sohagCity = (units.body?.units ?? []).find((u) => u.nameEn === "Sohag City");
+  check("districts nested under the city", (sohagCity?.children?.length ?? 0) >= 3, JSON.stringify(sohagCity?.children?.map((c) => c.nameEn)));
+
+  console.log("\n3. customer authentication");
+  const phone = `+2012${String(Math.floor(Math.random() * 90000000) + 10000000)}`;
+  const registered = await call("POST", "/auth/register", {
+    body: { phone, fullName: "Smoke Tester", password: "Passw0rd!23" },
+    expectStatus: 201,
+  });
+  check("register returns an access token", typeof registered.body?.accessToken === "string");
+  check("register returns a refresh token", typeof registered.body?.refreshToken === "string");
+
+  const login = await call("POST", "/auth/login", {
+    body: { phone: "+201200000001", password: "Passw0rd!23" },
+    expectStatus: 201,
+  });
+  const customerToken = login.body?.accessToken;
+  check("seeded customer can log in", typeof customerToken === "string");
+
+  const badLogin = await call("POST", "/auth/login", { body: { phone: "+201200000001", password: "wrong-pass1" } });
+  check("wrong password is rejected with 401", badLogin.status === 401, String(badLogin.status));
+
+  const me = await call("GET", "/auth/me", { token: customerToken, expectStatus: 200 });
+  check("me returns the customer profile", me.body?.phone === "+201200000001", JSON.stringify(me.body?.phone));
+
+  const addresses = await call("GET", "/auth/me/addresses", { token: customerToken, expectStatus: 200 });
+  const addressId = addresses.body?.[0]?.id;
+  check("customer has a seeded address", typeof addressId === "string", JSON.stringify(addresses.body));
+
+  const unauth = await call("GET", "/orders");
+  check("protected route rejects anonymous callers", unauth.status === 401, String(unauth.status));
+
+  console.log("\n4. public catalog");
+  const merchants = await call("GET", "/catalog/merchants?governorate=19", { expectStatus: 200 });
+  check("merchants listed for Sohag", (merchants.body?.merchants?.length ?? 0) >= 2, String(merchants.body?.merchants?.length));
+  const storefront = await call("GET", "/catalog/merchants/sohag-fresh-market", { expectStatus: 200 });
+  const products = storefront.body?.products ?? [];
+  check("storefront returns products", products.length === 3, String(products.length));
+  const tomatoes = products.find((p) => p.nameEn === "Tomatoes 1kg");
+  check("product prices are integer piastres", tomatoes?.priceMinor === 2500, String(tomatoes?.priceMinor));
+
+  console.log("\n5. cash on delivery order and commission");
+  const order = await call("POST", "/orders", {
+    token: customerToken,
+    body: {
+      merchantSlug: "sohag-fresh-market",
+      addressId,
+      items: [
+        { productId: tomatoes.id, quantity: 2 },
+        { productId: products.find((p) => p.nameEn === "Baladi Bread 5 pack").id, quantity: 1 },
+      ],
+      paymentMethod: "CASH_ON_DELIVERY",
+    },
+    headers: { "idempotency-key": `smoke-${Date.now()}` },
+    expectStatus: 201,
+  });
+  check("order created", typeof order.body?.id === "string", JSON.stringify(order.body).slice(0, 300));
+  check("items subtotal is 6000 piastres", order.body?.itemsSubtotalMinor === 6000, String(order.body?.itemsSubtotalMinor));
+  check("delivery fee applied from the zone", order.body?.deliveryFeeMinor === 1500, String(order.body?.deliveryFeeMinor));
+  check("total is subtotal plus delivery", order.body?.totalMinor === 7500, String(order.body?.totalMinor));
+  check("commission is 10% of goods", order.body?.commissionMinor === 600, String(order.body?.commissionMinor));
+  check("merchant net is goods minus commission", order.body?.merchantNetMinor === 5400, String(order.body?.merchantNetMinor));
+
+  const cardAttempt = await call("POST", "/orders", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "KASHIER_CARD" },
+  });
+  check("card payment is refused while the gateway is not wired", cardAttempt.status === 400, String(cardAttempt.status));
+
+  console.log("\n6. merchant console and tenant isolation");
+  const ownerLogin = await call("POST", "/auth/login", { body: { phone: "+201000000001", password: "Passw0rd!23" }, expectStatus: 201 });
+  const ownerToken = ownerLogin.body?.accessToken;
+  const freshMerchantId = ownerLogin.body?.user?.merchantIds?.[0];
+  check("merchant owner logs in with a merchant id", typeof freshMerchantId === "string");
+
+  const ownerProducts = await call("GET", "/merchant/products", { token: ownerToken, expectStatus: 200 });
+  check("owner sees only their own 3 products", ownerProducts.body?.length === 3, String(ownerProducts.body?.length));
+
+  const pharmacyLogin = await call("POST", "/auth/login", { body: { phone: "+201000000002", password: "Passw0rd!23" }, expectStatus: 201 });
+  const pharmacyToken = pharmacyLogin.body?.accessToken;
+  const pharmacyProducts = await call("GET", "/merchant/products", { token: pharmacyToken, expectStatus: 200 });
+  check("second merchant sees only their own 2 products", pharmacyProducts.body?.length === 2, String(pharmacyProducts.body?.length));
+  const leaked = pharmacyProducts.body?.some((p) => p.nameEn === "Tomatoes 1kg");
+  check("no cross-merchant leakage in the product list", leaked === false);
+
+  const crossTenant = await call("GET", "/merchant/products", {
+    token: pharmacyToken,
+    headers: { "x-merchant-id": freshMerchantId },
+  });
+  check("merchant B cannot act as merchant A (403)", crossTenant.status === 403, String(crossTenant.status));
+
+  const ownedOrder = await call("PATCH", `/merchant/orders/${order.body.id}/status`, {
+    token: ownerToken,
+    body: { status: "CONFIRMED" },
+    expectStatus: 200,
+  });
+  check("order moves to CONFIRMED", ownedOrder.body?.status === "CONFIRMED", String(ownedOrder.body?.status));
+
+  const illegal = await call("PATCH", `/merchant/orders/${order.body.id}/status`, {
+    token: ownerToken,
+    body: { status: "DELIVERED" },
+  });
+  check("illegal state transition is refused", illegal.status >= 400, String(illegal.status));
+
+  for (const status of ["PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED"]) {
+    const step = await call("PATCH", `/merchant/orders/${order.body.id}/status`, { token: ownerToken, body: { status } });
+    check(`order moves to ${status}`, step.body?.status === status, String(step.body?.status));
+  }
+
+  console.log("\n7. finance: ledger, balance, settlement");
+  const balance = await call("GET", "/merchant/finance/balance", { token: ownerToken, expectStatus: 200 });
+  check("merchant balance grew by the net amount", balance.body?.availableMinor === 5400, String(balance.body?.availableMinor));
+  check("lifetime commission recorded", balance.body?.lifetimeCommissionMinor === 600, String(balance.body?.lifetimeCommissionMinor));
+
+  const ledger = await call("GET", "/merchant/finance/ledger", { token: ownerToken, expectStatus: 200 });
+  check("ledger has a merchant payable line", (ledger.body ?? []).some((l) => l.accountType === "MERCHANT_PAYABLE" && l.direction === "CREDIT"));
+  check("ledger entry is tied to the delivered order", (ledger.body ?? []).some((l) => l.kind === "ORDER_DELIVERED_COD"));
+
+  const adminLogin = await call("POST", "/auth/login", { body: { phone: "+201200000009", password: "Passw0rd!23" }, expectStatus: 201 });
+  const adminToken = adminLogin.body?.accessToken;
+  const integrity = await call("GET", "/admin/finance/integrity", { token: adminToken, expectStatus: 200 });
+  check("the whole ledger balances (debits = credits)", integrity.body?.balanced === true, JSON.stringify(integrity.body));
+
+  const from = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString();
+  const to = new Date(Date.now() + 60 * 1000).toISOString();
+  const preview = await call("GET", `/merchant/finance/settlements/preview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+    token: ownerToken,
+    expectStatus: 200,
+  });
+  check("settlement preview counts the delivered order", preview.body?.orderCount === 1, String(preview.body?.orderCount));
+  check("settlement preview nets the merchant amount", preview.body?.netMinor === 5400, String(preview.body?.netMinor));
+
+  const settlement = await call("POST", "/merchant/finance/settlements", {
+    token: ownerToken,
+    body: { from, to },
+    expectStatus: 201,
+  });
+  check("settlement created for approval", settlement.body?.status === "PENDING_APPROVAL", String(settlement.body?.status));
+
+  console.log("\n8. Kashier webhook hardening");
+  const basePayload = {
+    merchantOrderId: order.body.code,
+    transactionId: `tx-${Date.now()}`,
+    status: "SUCCESS",
+    amount: "75.00",
+    timestamp: String(Math.floor(Date.now() / 1000)),
+  };
+
+  const unsigned = await call("POST", "/webhooks/kashier", { body: basePayload });
+  check("unsigned callback is rejected", unsigned.status === 401, String(unsigned.status));
+
+  const tampered = { ...basePayload, amount: "1.00", signature: sign(basePayload) };
+  const tamperedRes = await call("POST", "/webhooks/kashier", { body: tampered });
+  check("tampered callback is rejected", tamperedRes.status === 401, String(tamperedRes.status));
+
+  const stale = { ...basePayload, timestamp: String(Math.floor(Date.now() / 1000) - 4000) };
+  const staleRes = await call("POST", "/webhooks/kashier", { body: { ...stale, signature: sign(stale) } });
+  check("stale callback outside the replay window is rejected", staleRes.status === 401, String(staleRes.status));
+
+  const signed = { ...basePayload, signature: sign(basePayload) };
+  const first = await call("POST", "/webhooks/kashier", { body: signed, expectStatus: 200 });
+  check("valid signed callback is processed", first.body?.status === "processed", JSON.stringify(first.body));
+
+  const replay = await call("POST", "/webhooks/kashier", { body: signed, expectStatus: 200 });
+  check("identical replay is treated as a duplicate", replay.body?.status === "duplicate", JSON.stringify(replay.body));
+
+  console.log(`\n${passed} passed, ${failures.length} failed`);
+  if (failures.length > 0) {
+    for (const f of failures) console.log(`  - ${f}`);
+    process.exitCode = 1;
+  }
+}
+
+main().catch((error) => {
+  console.error("\nsmoke test crashed:", error);
+  process.exitCode = 1;
+});

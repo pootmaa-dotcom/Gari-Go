@@ -1,0 +1,23 @@
+{
+  "name": "@gari-go/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Drains outbox_events: notifications, settlement runs, webhook retries",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@gari-go/db": "workspace:*",
+    "@gari-go/shared": "workspace:*",
+    "@prisma/client": "6.1.0"
+  },
+  "devDependencies": {
+    "@gari-go/config": "workspace:*",
+    "@types/node": "22.10.2",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2"
+  }
+}

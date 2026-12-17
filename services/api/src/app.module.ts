@@ -1,0 +1,33 @@
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { PrismaModule } from "./common/prisma.module";
+import { AuthGuard, RolesGuard } from "./common/guards";
+import { AdminModule } from "./modules/admin/admin.module";
+import { AuthModule } from "./modules/auth/auth.module";
+import { CatalogModule } from "./modules/catalog/catalog.module";
+import { FinanceModule } from "./modules/finance/finance.module";
+import { GeoModule } from "./modules/geo/geo.module";
+import { HealthModule } from "./modules/health/health.module";
+import { MerchantModule } from "./modules/merchant/merchant.module";
+import { OrdersModule } from "./modules/orders/orders.module";
+import { PaymentsModule } from "./modules/payments/payments.module";
+
+@Module({
+  imports: [
+    PrismaModule,
+    HealthModule,
+    GeoModule,
+    AuthModule,
+    CatalogModule,
+    OrdersModule,
+    MerchantModule,
+    PaymentsModule,
+    FinanceModule,
+    AdminModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
+})
+export class AppModule {}

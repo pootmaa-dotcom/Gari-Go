@@ -1,0 +1,1014 @@
+// Gari Go - single PostgreSQL database for the whole marketplace.
+// Naming: models map to snake_case tables, columns keep camelCase.
+// Money: every amount is BIGINT minor units (piastres). Never Float.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  CUSTOMER
+  MERCHANT_USER
+  DRIVER
+  ADMIN
+  SUPPORT
+}
+
+enum MerchantStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum MerchantRole {
+  OWNER
+  MANAGER
+  STAFF
+  FINANCE
+}
+
+enum Region {
+  LOWER
+  UPPER
+  CANAL
+  SINAI
+  FRONTIER
+}
+
+enum AdminUnitLevel {
+  GOVERNORATE
+  CITY
+  MARKAZ
+  DISTRICT
+  NEIGHBORHOOD
+}
+
+enum DeliveryZoneType {
+  ADMIN_UNIT
+  POLYGON
+  RADIUS
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum OrderStatus {
+  DRAFT
+  AWAITING_MERCHANT
+  CONFIRMED
+  PREPARING
+  READY_FOR_PICKUP
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED_BY_CUSTOMER
+  CANCELLED_BY_MERCHANT
+  CANCELLED_BY_PLATFORM
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  KASHIER_CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum CommissionScope {
+  PLATFORM
+  MERCHANT
+  CATEGORY
+}
+
+enum CommissionBasis {
+  GOODS_SUBTOTAL
+  GOODS_PLUS_DELIVERY
+}
+
+enum LedgerAccountType {
+  MERCHANT_PAYABLE
+  PLATFORM_REVENUE
+  PLATFORM_FEE_TAX
+  DELIVERY_PAYABLE
+  CUSTOMER_REFUND_CLEARING
+  CASH_IN_TRANSIT
+  MERCHANT_RECEIVABLE
+}
+
+enum EntryDirection {
+  DEBIT
+  CREDIT
+}
+
+enum SettlementStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum WebhookProvider {
+  KASHIER
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  VERIFIED
+  PROCESSED
+  DUPLICATE
+  REJECTED
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+enum DeliveryStatus {
+  UNASSIGNED
+  ASSIGNED
+  PICKED_UP
+  DELIVERED
+  FAILED
+}
+
+enum VehicleType {
+  MOTORCYCLE
+  CAR
+  BICYCLE
+  VAN
+}
+
+enum ActorType {
+  CUSTOMER
+  MERCHANT
+  ADMIN
+  DRIVER
+  SYSTEM
+}
+
+enum NotificationChannel {
+  SMS
+  PUSH
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  READ
+}
+
+enum PayoutAccountStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+// ---------------------------------------------------------------------------
+// IDENTITY
+// ---------------------------------------------------------------------------
+
+model User {
+  id             String    @id @default(cuid())
+  phone          String    @unique
+  email          String?   @unique
+  passwordHash   String
+  fullName       String
+  role           UserRole  @default(CUSTOMER)
+  isPhoneVerified Boolean  @default(false)
+  isActive       Boolean   @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  addresses          Address[]        @relation("CustomerAddresses")
+  orders             Order[]          @relation("CustomerOrders")
+  merchantMembers    MerchantMember[] @relation("MemberUser")
+  invitedMembers     MerchantMember[] @relation("MemberInvitedBy")
+  driverProfile      Driver?
+  refreshSessions    RefreshSession[]
+  auditLogs          AdminAuditLog[]
+  notifications      Notification[]
+
+  @@map("users")
+}
+
+model RefreshSession {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  userAgent String?
+  ip        String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_sessions")
+}
+
+// ---------------------------------------------------------------------------
+// GEOGRAPHY
+// Every level below the governorate is a row in admin_units with a level.
+// Adding a city, markaz, district or neighbourhood is an INSERT, never a
+// migration. See docs/06-geo.md.
+// ---------------------------------------------------------------------------
+
+model Governorate {
+  id        String   @id @default(cuid())
+  code      Int      @unique
+  isoCode   String   @unique
+  nameEn    String
+  nameAr    String
+  region    Region
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  adminUnits AdminUnit[]
+  merchants  Merchant[]
+  drivers    Driver[]
+
+  @@map("governorates")
+}
+
+model AdminUnit {
+  id            String         @id @default(cuid())
+  governorateId String
+  parentId      String?
+  level         AdminUnitLevel
+  nameEn        String
+  nameAr        String
+  slug          String
+  path          String
+  centroidLat   Decimal?       @db.Decimal(9, 6)
+  centroidLng   Decimal?       @db.Decimal(9, 6)
+  isActive      Boolean        @default(true)
+  sortOrder     Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  governorate  Governorate    @relation(fields: [governorateId], references: [id])
+  parent       AdminUnit?     @relation("AdminUnitTree", fields: [parentId], references: [id])
+  children     AdminUnit[]    @relation("AdminUnitTree")
+  addresses    Address[]
+  branches     MerchantBranch[]
+  zones        DeliveryZone[]
+  merchants    Merchant[]
+
+  @@unique([governorateId, level, nameEn, parentId])
+  @@index([governorateId, level])
+  @@index([parentId])
+  @@index([path])
+  @@map("admin_units")
+}
+
+model DeliveryZone {
+  id          String           @id @default(cuid())
+  merchantId  String?
+  nameEn      String
+  nameAr      String
+  type        DeliveryZoneType @default(ADMIN_UNIT)
+  adminUnitId String?
+  polygon     Json?
+  centerLat   Decimal?         @db.Decimal(9, 6)
+  centerLng   Decimal?         @db.Decimal(9, 6)
+  radiusMeters Int?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  merchant   Merchant?         @relation(fields: [merchantId], references: [id])
+  adminUnit  AdminUnit?        @relation(fields: [adminUnitId], references: [id])
+  feeRules   DeliveryFeeRule[]
+  branches   BranchZone[]
+  orders     Order[]
+
+  @@index([merchantId])
+  @@index([adminUnitId])
+  @@map("delivery_zones")
+}
+
+model DeliveryFeeRule {
+  id            String   @id @default(cuid())
+  zoneId        String
+  minOrderMinor BigInt
+  maxOrderMinor BigInt?
+  feeMinor      BigInt
+  etaMinMinutes Int      @default(30)
+  etaMaxMinutes Int      @default(60)
+  priority      Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  zone DeliveryZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@index([zoneId])
+  @@map("delivery_fee_rules")
+}
+
+model Address {
+  id           String   @id @default(cuid())
+  customerId   String
+  adminUnitId  String
+  label        String   @default("Home")
+  street       String
+  building     String?
+  floor        String?
+  apartment    String?
+  landmark     String?
+  lat          Decimal? @db.Decimal(9, 6)
+  lng          Decimal? @db.Decimal(9, 6)
+  phone        String
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  customer  User      @relation("CustomerAddresses", fields: [customerId], references: [id], onDelete: Cascade)
+  adminUnit AdminUnit @relation(fields: [adminUnitId], references: [id])
+  orders    Order[]
+
+  @@index([customerId])
+  @@map("addresses")
+}
+
+// ---------------------------------------------------------------------------
+// MERCHANTS
+// A merchant is a tenant. Every row that belongs to a merchant carries
+// merchantId, and Postgres row level security enforces the boundary even if
+// application code forgets a filter. See docs/03-multi-tenancy.md.
+// ---------------------------------------------------------------------------
+
+model Merchant {
+  id                 String         @id @default(cuid())
+  slug               String         @unique
+  legalName          String
+  nameEn             String
+  nameAr             String
+  status             MerchantStatus @default(DRAFT)
+  phone              String
+  email              String?
+  logoUrl            String?
+  coverUrl           String?
+  descriptionAr      String?
+  descriptionEn      String?
+  governorateId      String
+  adminUnitId        String?
+  defaultCommissionBps Int          @default(1000)
+  rating             Decimal?       @db.Decimal(3, 2)
+  ratingCount        Int            @default(0)
+  isVatRegistered    Boolean        @default(false)
+  taxRegistrationNo  String?
+  approvedAt         DateTime?
+  suspendedAt        DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  governorate     Governorate      @relation(fields: [governorateId], references: [id])
+  adminUnit       AdminUnit?       @relation(fields: [adminUnitId], references: [id])
+  members         MerchantMember[]
+  branches        MerchantBranch[]
+  categories      Category[]
+  products        Product[]
+  orders          Order[]
+  deliveryZones   DeliveryZone[]
+  commissionRules CommissionRule[]
+  balances        MerchantBalance[]
+  settlements     Settlement[]
+  payoutAccounts  PayoutAccount[]
+  ledgerAccounts  LedgerAccount[]
+  ledgerLines     LedgerLine[]
+  stockMovements  StockMovement[]
+  journalEntries  JournalEntry[]
+
+  @@index([status])
+  @@index([governorateId])
+  @@map("merchants")
+}
+
+model MerchantMember {
+  id         String       @id @default(cuid())
+  merchantId String
+  userId     String
+  role       MerchantRole @default(STAFF)
+  isActive   Boolean      @default(true)
+  invitedById String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  merchant  Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  user      User     @relation("MemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy User?    @relation("MemberInvitedBy", fields: [invitedById], references: [id])
+
+  @@unique([merchantId, userId])
+  @@index([userId])
+  @@map("merchant_members")
+}
+
+model MerchantBranch {
+  id              String   @id @default(cuid())
+  merchantId      String
+  adminUnitId     String
+  nameEn          String
+  nameAr          String
+  addressLine     String
+  phone           String?
+  lat             Decimal? @db.Decimal(9, 6)
+  lng             Decimal? @db.Decimal(9, 6)
+  prepTimeMinutes Int      @default(20)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  merchant   Merchant     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  adminUnit  AdminUnit    @relation(fields: [adminUnitId], references: [id])
+  storeHours StoreHour[]
+  zones      BranchZone[]
+  orders     Order[]
+
+  @@index([merchantId])
+  @@map("merchant_branches")
+}
+
+model StoreHour {
+  id         String @id @default(cuid())
+  branchId   String
+  dayOfWeek  Int
+  openMinute Int
+  closeMinute Int
+  isClosed   Boolean @default(false)
+
+  branch MerchantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, dayOfWeek])
+  @@map("store_hours")
+}
+
+model BranchZone {
+  branchId String
+  zoneId   String
+
+  branch MerchantBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  zone   DeliveryZone   @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@id([branchId, zoneId])
+  @@map("branch_zones")
+}
+
+// ---------------------------------------------------------------------------
+// CATALOG
+// ---------------------------------------------------------------------------
+
+model Category {
+  id         String   @id @default(cuid())
+  merchantId String
+  parentId   String?
+  nameEn     String
+  nameAr     String
+  imageUrl   String?
+  sortOrder  Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  merchant Merchant   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+  commissionRules CommissionRule[]
+
+  @@index([merchantId])
+  @@map("categories")
+}
+
+model Product {
+  id            String        @id @default(cuid())
+  merchantId    String
+  categoryId    String?
+  sku           String?
+  nameEn        String
+  nameAr        String
+  descriptionAr String?
+  descriptionEn String?
+  priceMinor    BigInt
+  compareAtMinor BigInt?
+  currency      String        @default("EGP")
+  imageUrl      String?
+  status        ProductStatus @default(DRAFT)
+  trackStock    Boolean       @default(false)
+  stockQty      Int           @default(0)
+  isActive      Boolean       @default(true)
+  sortOrder     Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  merchant       Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  category       Category?       @relation(fields: [categoryId], references: [id])
+  optionGroups   OptionGroup[]
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
+
+  @@unique([merchantId, sku])
+  @@index([merchantId, status])
+  @@map("products")
+}
+
+model OptionGroup {
+  id         String  @id @default(cuid())
+  productId  String
+  nameEn     String
+  nameAr     String
+  minSelect  Int     @default(0)
+  maxSelect  Int     @default(1)
+  isRequired Boolean @default(false)
+  sortOrder  Int     @default(0)
+
+  product Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  options Option[]
+
+  @@index([productId])
+  @@map("option_groups")
+}
+
+model Option {
+  id               String @id @default(cuid())
+  groupId          String
+  nameEn           String
+  nameAr           String
+  priceDeltaMinor  BigInt @default(0)
+  isDefault        Boolean @default(false)
+  isActive         Boolean @default(true)
+  sortOrder        Int    @default(0)
+
+  group OptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@map("options")
+}
+
+model StockMovement {
+  id         String   @id @default(cuid())
+  merchantId String
+  productId  String
+  delta      Int
+  reason     String
+  refType    String?
+  refId      String?
+  createdAt  DateTime @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("stock_movements")
+}
+
+// ---------------------------------------------------------------------------
+// ORDERS AND DELIVERY
+// ---------------------------------------------------------------------------
+
+model Order {
+  id                String        @id @default(cuid())
+  code              String        @unique
+  customerId        String
+  merchantId        String
+  branchId          String
+  addressId         String
+  zoneId            String?
+  status            OrderStatus   @default(AWAITING_MERCHANT)
+  paymentMethod     PaymentMethod @default(CASH_ON_DELIVERY)
+  paymentStatus     PaymentStatus @default(PENDING)
+  currency          String        @default("EGP")
+  itemsSubtotalMinor BigInt
+  deliveryFeeMinor  BigInt        @default(0)
+  discountMinor     BigInt        @default(0)
+  totalMinor        BigInt
+  commissionRateBps Int
+  commissionMinor   BigInt
+  merchantNetMinor  BigInt
+  customerNote      String?
+  idempotencyKey    String?
+  placedAt          DateTime      @default(now())
+  confirmedAt       DateTime?
+  deliveredAt       DateTime?
+  cancelledAt       DateTime?
+  cancelReason      String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  customer     User               @relation("CustomerOrders", fields: [customerId], references: [id])
+  merchant     Merchant           @relation(fields: [merchantId], references: [id])
+  branch       MerchantBranch     @relation(fields: [branchId], references: [id])
+  address      Address            @relation(fields: [addressId], references: [id])
+  zone         DeliveryZone?      @relation(fields: [zoneId], references: [id])
+  items        OrderItem[]
+  statusEvents OrderStatusEvent[]
+  payments     Payment[]
+  delivery     Delivery?
+  settlementLines SettlementLine[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([merchantId, status])
+  @@index([customerId, placedAt])
+  @@index([status, placedAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id              String @id @default(cuid())
+  orderId         String
+  productId       String?
+  nameArSnapshot  String
+  nameEnSnapshot  String
+  unitPriceMinor  BigInt
+  quantity        Int
+  lineTotalMinor  BigInt
+  optionsSnapshot Json?
+  notes           String?
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderStatusEvent {
+  id         String     @id @default(cuid())
+  orderId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  actorType  ActorType
+  actorId    String?
+  note       String?
+  createdAt  DateTime   @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_events")
+}
+
+model Driver {
+  id            String      @id @default(cuid())
+  userId        String      @unique
+  governorateId String
+  vehicleType   VehicleType @default(MOTORCYCLE)
+  plateNumber   String?
+  isAvailable   Boolean     @default(false)
+  rating        Decimal?    @db.Decimal(3, 2)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  governorate Governorate  @relation(fields: [governorateId], references: [id])
+  deliveries  Delivery[]
+
+  @@map("drivers")
+}
+
+model Delivery {
+  id                  String         @id @default(cuid())
+  orderId             String         @unique
+  driverId            String?
+  status              DeliveryStatus @default(UNASSIGNED)
+  cashCollectedMinor  BigInt         @default(0)
+  assignedAt          DateTime?
+  pickedUpAt          DateTime?
+  deliveredAt         DateTime?
+  codReconciledAt     DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  order  Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  driver Driver? @relation(fields: [driverId], references: [id])
+
+  @@index([driverId, status])
+  @@map("deliveries")
+}
+
+// Outbox pattern: durable work queue in Postgres, so the first version needs
+// no Redis and no message broker. services/worker drains it; enabling Redis
+// later only changes the transport, not this table.
+model OutboxEvent {
+  id          String       @id @default(cuid())
+  topic       String
+  payload     Json
+  status      OutboxStatus @default(PENDING)
+  attempts    Int          @default(0)
+  availableAt DateTime     @default(now())
+  processedAt DateTime?
+  lastError   String?
+  createdAt   DateTime     @default(now())
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+// ---------------------------------------------------------------------------
+// FINANCE
+// Double entry. journal_entries and ledger_lines are append-only: database
+// triggers reject UPDATE and DELETE. Balances are projections that can be
+// rebuilt from the ledger at any time. See docs/04-finance.md.
+// ---------------------------------------------------------------------------
+
+model CommissionRule {
+  id            String           @id @default(cuid())
+  scope         CommissionScope
+  merchantId    String?
+  categoryId    String?
+  rateBps       Int
+  fixedFeeMinor BigInt           @default(0)
+  basis         CommissionBasis  @default(GOODS_SUBTOTAL)
+  minFeeMinor   BigInt?
+  maxFeeMinor   BigInt?
+  effectiveFrom DateTime         @default(now())
+  effectiveTo   DateTime?
+  createdById   String?
+  createdAt     DateTime         @default(now())
+
+  merchant Merchant? @relation(fields: [merchantId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  @@index([merchantId, effectiveFrom])
+  @@index([scope, effectiveFrom])
+  @@map("commission_rules")
+}
+
+model LedgerAccount {
+  id          String            @id @default(cuid())
+  key         String            @unique
+  type        LedgerAccountType
+  merchantId  String?
+  driverId    String?
+  currency    String            @default("EGP")
+  balanceMinor BigInt          @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  merchant Merchant?    @relation(fields: [merchantId], references: [id])
+  lines    LedgerLine[]
+
+  @@index([type])
+  @@index([merchantId])
+  @@map("ledger_accounts")
+}
+
+model JournalEntry {
+  id         String   @id @default(cuid())
+  kind       String
+  sourceType String
+  sourceId   String
+  merchantId String?
+  memo       String
+  occurredAt DateTime
+  createdAt  DateTime @default(now())
+  createdById String?
+
+  merchant Merchant?    @relation(fields: [merchantId], references: [id])
+  lines    LedgerLine[]
+
+  @@unique([sourceType, sourceId, kind])
+  @@index([merchantId, occurredAt])
+  @@index([occurredAt])
+  @@map("journal_entries")
+}
+
+model LedgerLine {
+  id             String         @id @default(cuid())
+  journalEntryId String
+  accountId      String
+  merchantId     String?
+  direction      EntryDirection
+  amountMinor    BigInt
+  currency       String         @default("EGP")
+  createdAt      DateTime       @default(now())
+
+  journalEntry JournalEntry  @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  account      LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  merchant     Merchant?     @relation(fields: [merchantId], references: [id])
+
+  @@index([accountId, createdAt])
+  @@index([merchantId, createdAt])
+  @@map("ledger_lines")
+}
+
+model MerchantBalance {
+  id                     String   @id @default(cuid())
+  merchantId             String
+  currency               String   @default("EGP")
+  availableMinor         BigInt   @default(0)
+  pendingMinor           BigInt   @default(0)
+  lifetimeGrossMinor     BigInt   @default(0)
+  lifetimeCommissionMinor BigInt  @default(0)
+  lifetimeSettledMinor   BigInt   @default(0)
+  lastEntryAt            DateTime?
+  updatedAt              DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, currency])
+  @@map("merchant_balances")
+}
+
+model Settlement {
+  id              String           @id @default(cuid())
+  code            String           @unique
+  merchantId      String
+  currency        String           @default("EGP")
+  periodStart     DateTime
+  periodEnd       DateTime
+  grossMinor      BigInt
+  commissionMinor BigInt
+  adjustmentsMinor BigInt          @default(0)
+  netMinor        BigInt
+  orderCount      Int              @default(0)
+  status          SettlementStatus @default(DRAFT)
+  payoutAccountId String?
+  approvedById    String?
+  approvedAt      DateTime?
+  paidAt          DateTime?
+  payoutReference String?
+  notes           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  merchant Merchant         @relation(fields: [merchantId], references: [id])
+  lines    SettlementLine[]
+
+  @@unique([merchantId, periodStart, periodEnd])
+  @@index([merchantId, status])
+  @@map("settlements")
+}
+
+model SettlementLine {
+  id             String @id @default(cuid())
+  settlementId   String
+  orderId        String?
+  journalEntryId String?
+  description    String
+  amountMinor    BigInt
+
+  settlement Settlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  order      Order?     @relation(fields: [orderId], references: [id])
+
+  @@index([settlementId])
+  @@map("settlement_lines")
+}
+
+model PayoutAccount {
+  id             String             @id @default(cuid())
+  merchantId     String
+  bankName       String
+  accountHolder  String
+  accountNumberMasked String
+  ibanMasked     String?
+  status         PayoutAccountStatus @default(PENDING_VERIFICATION)
+  createdById    String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId])
+  @@map("payout_accounts")
+}
+
+// ---------------------------------------------------------------------------
+// PAYMENTS
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id            String        @id @default(cuid())
+  orderId       String
+  provider      String        @default("KASHIER")
+  providerRef   String?
+  method        PaymentMethod
+  status        PaymentStatus @default(PENDING)
+  amountMinor   BigInt
+  currency      String        @default("EGP")
+  capturedAt    DateTime?
+  failureReason String?
+  rawStatus     String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerRef])
+  @@index([orderId])
+  @@map("payments")
+}
+
+// One row per inbound webhook delivery, including rejected and duplicate ones.
+// `fingerprint` is unique: that is the replay and retry guard.
+model PaymentWebhookEvent {
+  id             String                  @id @default(cuid())
+  provider       WebhookProvider         @default(KASHIER)
+  fingerprint    String                  @unique
+  providerEventId String?
+  signatureValid Boolean                 @default(false)
+  status         WebhookProcessingStatus @default(RECEIVED)
+  payload        Json
+  headers        Json?
+  sourceIp       String?
+  attemptCount   Int                     @default(1)
+  processingError String?
+  receivedAt     DateTime                @default(now())
+  processedAt    DateTime?
+
+  @@index([status, receivedAt])
+  @@map("payment_webhook_events")
+}
+
+model IdempotencyKey {
+  id             String   @id @default(cuid())
+  scope          String
+  key            String
+  requestHash    String
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// ---------------------------------------------------------------------------
+// PLATFORM
+// ---------------------------------------------------------------------------
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("admin_audit_logs")
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  channel   NotificationChannel
+  template  String
+  payload   Json
+  status    NotificationStatus  @default(QUEUED)
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("notifications")
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}

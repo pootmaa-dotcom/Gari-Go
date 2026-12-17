@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: "Cairo", "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  @apply bg-sand-50 text-ink-900 antialiased;
+}

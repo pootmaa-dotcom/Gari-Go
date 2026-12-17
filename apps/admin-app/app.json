@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Gari Go Admin",
+    "slug": "admin-app",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": false },
+    "android": { "package": "com.garigo.adminapp" }
+  }
+}

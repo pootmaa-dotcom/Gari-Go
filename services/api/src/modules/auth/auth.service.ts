@@ -1,0 +1,150 @@
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { PrismaService } from "../../common/prisma.service";
+import { hashPassword, TokenService, verifyPassword } from "../../common/tokens";
+import { requireEgyptianPhone, requirePassword, requireString } from "../../common/validation";
+
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  user: { id: string; fullName: string; role: string; phone: string; merchantIds: string[] };
+}
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: TokenService,
+  ) {}
+
+  async register(input: { phone: unknown; fullName: unknown; password: unknown }): Promise<TokenPair> {
+    const phone = requireEgyptianPhone(input.phone);
+    const fullName = requireString(input.fullName, "fullName", { min: 2, max: 120 });
+    const password = requirePassword(input.password);
+
+    const existing = await this.prisma.runAsPlatform((tx) => tx.user.findUnique({ where: { phone } }));
+    if (existing) throw new ConflictException("an account with this phone already exists");
+
+    const user = await this.prisma.runAsPlatform((tx) =>
+      tx.user.create({
+        data: { phone, fullName, passwordHash: hashPassword(password), role: "CUSTOMER" },
+      }),
+    );
+    return this.issue(user.id);
+  }
+
+  async login(input: { phone: unknown; password: unknown }): Promise<TokenPair> {
+    const phone = requireEgyptianPhone(input.phone);
+    const password = requireString(input.password, "password", { max: 128 });
+
+    const user = await this.prisma.runAsPlatform((tx) => tx.user.findUnique({ where: { phone } }));
+    // Same error for unknown phone and wrong password: do not leak which
+    // numbers have accounts.
+    if (!user || !user.isActive || !verifyPassword(password, user.passwordHash)) {
+      throw new UnauthorizedException("phone or password is incorrect");
+    }
+    await this.prisma.runAsPlatform((tx) =>
+      tx.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
+    );
+    return this.issue(user.id);
+  }
+
+  async refresh(refreshToken: unknown): Promise<TokenPair> {
+    if (typeof refreshToken !== "string" || refreshToken.length < 20) {
+      throw new UnauthorizedException("invalid refresh token");
+    }
+    const hash = this.tokens.hashRefreshToken(refreshToken);
+    const session = await this.prisma.runAsPlatform((tx) =>
+      tx.refreshSession.findUnique({ where: { tokenHash: hash } }),
+    );
+    if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) {
+      throw new UnauthorizedException("refresh token is expired or revoked");
+    }
+    // Rotation: the old token dies with the new one.
+    await this.prisma.runAsPlatform((tx) =>
+      tx.refreshSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } }),
+    );
+    return this.issue(session.userId);
+  }
+
+  async profile(userId: string) {
+    const user = await this.prisma.runAsPlatform((tx) =>
+      tx.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          phone: true,
+          email: true,
+          fullName: true,
+          role: true,
+          createdAt: true,
+          merchantMembers: {
+            where: { isActive: true },
+            select: { merchantId: true, role: true, merchant: { select: { nameEn: true, nameAr: true, status: true } } },
+          },
+        },
+      }),
+    );
+    if (!user) throw new UnauthorizedException("user not found");
+    return user;
+  }
+
+  /** Addresses belong to the customer, so they are read in customer scope. */
+  async addresses(userId: string) {
+    const rows = await this.prisma.runAsCustomer(userId, (tx) =>
+      tx.address.findMany({
+        where: { customerId: userId },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+        include: { adminUnit: { select: { nameEn: true, nameAr: true, level: true } } },
+      }),
+    );
+    return rows.map((a) => ({
+      id: a.id,
+      label: a.label,
+      street: a.street,
+      building: a.building,
+      floor: a.floor,
+      apartment: a.apartment,
+      phone: a.phone,
+      isDefault: a.isDefault,
+      area: { nameEn: a.adminUnit.nameEn, nameAr: a.adminUnit.nameAr, level: a.adminUnit.level },
+    }));
+  }
+
+  private async issue(userId: string): Promise<TokenPair> {
+    const user = await this.prisma.runAsPlatform((tx) =>
+      tx.user.findUnique({
+        where: { id: userId },
+        include: { merchantMembers: { where: { isActive: true }, select: { merchantId: true } } },
+      }),
+    );
+    if (!user) throw new UnauthorizedException("user not found");
+
+    const merchantIds = user.merchantMembers.map((m) => m.merchantId);
+    const accessToken = this.tokens.signAccess({
+      sub: user.id,
+      role: user.role,
+      phone: user.phone,
+      merchants: merchantIds,
+    });
+    const refresh = this.tokens.newRefreshToken();
+    await this.prisma.runAsPlatform((tx) =>
+      tx.refreshSession.create({
+        data: { userId: user.id, tokenHash: refresh.hash, expiresAt: refresh.expiresAt },
+      }),
+    );
+
+    return {
+      accessToken,
+      refreshToken: refresh.token,
+      expiresIn: Number(process.env.JWT_ACCESS_TTL ?? 900),
+      user: {
+        id: user.id,
+        fullName: user.fullName,
+        role: user.role,
+        phone: user.phone,
+        merchantIds,
+      },
+    };
+  }
+}

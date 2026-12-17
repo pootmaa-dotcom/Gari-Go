@@ -1,0 +1,36 @@
+import { Body, Controller, Get, Post } from "@nestjs/common";
+import { CurrentUser, Public, type AuthUser } from "../../common/context";
+import { AuthService } from "./auth.service";
+
+@Controller("auth")
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Public()
+  @Post("register")
+  register(@Body() body: Record<string, unknown>) {
+    return this.auth.register({ phone: body.phone, fullName: body.fullName, password: body.password });
+  }
+
+  @Public()
+  @Post("login")
+  login(@Body() body: Record<string, unknown>) {
+    return this.auth.login({ phone: body.phone, password: body.password });
+  }
+
+  @Public()
+  @Post("refresh")
+  refresh(@Body() body: Record<string, unknown>) {
+    return this.auth.refresh(body.refreshToken);
+  }
+
+  @Get("me/addresses")
+  addresses(@CurrentUser() user: AuthUser) {
+    return this.auth.addresses(user.userId);
+  }
+
+  @Get("me")
+  me(@CurrentUser() user: AuthUser) {
+    return this.auth.profile(user.userId);
+  }
+}

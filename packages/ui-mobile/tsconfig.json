@@ -1,0 +1,4 @@
+{
+  "extends": "@gari-go/config/tsconfig/react-native.json",
+  "include": ["src/**/*.tsx", "src/**/*.ts"]
+}

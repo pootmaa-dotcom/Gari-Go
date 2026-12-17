@@ -1,0 +1,13 @@
+{
+  "name": "@gari-go/config",
+  "version": "0.0.0",
+  "private": true,
+  "files": ["tsconfig", "eslint", "tailwind"],
+  "exports": {
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./tsconfig/nextjs.json": "./tsconfig/nextjs.json",
+    "./tsconfig/react-native.json": "./tsconfig/react-native.json",
+    "./tailwind/preset": "./tailwind/preset.js"
+  }
+}
