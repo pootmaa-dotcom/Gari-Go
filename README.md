@@ -1,5 +1,3 @@
-# Gari-Go
-
 # Gari Go
 
 Multi-vendor marketplace for Egypt: customer, merchant and admin websites, four mobile
