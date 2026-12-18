@@ -79,7 +79,8 @@ module.exports = {
           400: "#e8c98c",
           500: "#d4a95f",
         },
-        success: "#12b76a",
+        // his success colour is the same teal he uses for accent, not a green
+        success: "#0d9488",
         danger: "#f04438",
       },
       fontFamily: {

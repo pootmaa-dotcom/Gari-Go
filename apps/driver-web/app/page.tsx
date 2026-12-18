@@ -90,7 +90,7 @@ export default function DeliveriesPage() {
 
       <div className="px-3 py-4">
         {error ? <p className="mb-3 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700">{error}</p> : null}
-        {flash ? <p className="mb-3 rounded-xl bg-green-50 p-3 text-xs font-semibold text-green-700">{flash}</p> : null}
+        {flash ? <p className="mb-3 rounded-xl bg-accent-50 p-3 text-xs font-semibold text-accent-700">{flash}</p> : null}
 
         <h2 className="mb-2 text-sm font-bold">طلباتك</h2>
         <div className="space-y-2">
@@ -126,7 +126,7 @@ export default function DeliveriesPage() {
               <button
                 onClick={() => advance(delivery, delivery.status === "ASSIGNED" ? "pickup" : "deliver")}
                 disabled={busy === delivery.orderId}
-                className="mt-2 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-brand-300"
+                className="mt-2 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-200 disabled:text-ink-500"
               >
                 {busy === delivery.orderId ? "…" : delivery.status === "ASSIGNED" ? "استلمت الطلب" : "تم التسليم"}
               </button>

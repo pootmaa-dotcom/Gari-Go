@@ -4,7 +4,7 @@ const COLORS: Record<string, string> = {
   PREPARING: "bg-blue-100 text-blue-800",
   READY_FOR_PICKUP: "bg-indigo-100 text-indigo-800",
   OUT_FOR_DELIVERY: "bg-indigo-100 text-indigo-800",
-  DELIVERED: "bg-emerald-100 text-emerald-800",
+  DELIVERED: "bg-accent-100 text-accent-800",
   CANCELLED_BY_CUSTOMER: "bg-ink-100 text-ink-700",
   CANCELLED_BY_MERCHANT: "bg-ink-100 text-ink-700",
   CANCELLED_BY_PLATFORM: "bg-ink-100 text-ink-700",

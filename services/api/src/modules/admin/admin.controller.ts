@@ -125,7 +125,7 @@ export class AdminController {
     return rows.map((s) => ({
       id: s.id,
       code: s.code,
-      merchant: s.merchant.nameEn,
+      merchant: s.merchant.nameAr || s.merchant.nameEn,
       status: s.status,
       netMinor: money(s.netMinor),
       orderCount: s.orderCount,
@@ -231,7 +231,8 @@ export class AdminController {
       id: o.id,
       code: o.code,
       status: o.status,
-      merchant: o.merchant.nameEn,
+      // the console is Arabic; the seller's Arabic name is the one to show
+      merchant: o.merchant.nameAr || o.merchant.nameEn,
       totalMinor: money(o.totalMinor),
       // The customer's own total is order data; the platform's cut is revenue
       // and belongs to finance alone.

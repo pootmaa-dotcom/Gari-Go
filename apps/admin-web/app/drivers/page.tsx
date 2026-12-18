@@ -181,7 +181,7 @@ export default function DriversPage() {
           <button
             onClick={createDriver}
             disabled={busy === "create" || !fullName || !phone || !password}
-            className="h-10 w-full rounded-xl bg-brand-600 text-xs font-bold text-ink-900 disabled:bg-brand-300"
+            className="h-10 w-full rounded-xl bg-brand-600 text-xs font-bold text-ink-900 disabled:bg-ink-200 disabled:text-ink-500"
           >
             إضافة المندوب
           </button>
@@ -206,7 +206,7 @@ export default function DriversPage() {
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    driver.isActive ? "bg-green-50 text-green-700" : "bg-ink-100 text-ink-500"
+                    driver.isActive ? "bg-accent-50 text-accent-700" : "bg-ink-100 text-ink-500"
                   }`}
                 >
                   {driver.isActive ? "يعمل" : "موقوف"}
@@ -220,7 +220,7 @@ export default function DriversPage() {
                 <button
                   onClick={() => cashIn(driver)}
                   disabled={busy === driver.id || driver.outstandingMinor <= 0}
-                  className="h-9 flex-1 rounded-xl bg-brand-600 text-[11px] font-bold text-ink-900 disabled:bg-brand-300"
+                  className="h-9 flex-1 rounded-xl bg-brand-600 text-[11px] font-bold text-ink-900 disabled:bg-ink-200 disabled:text-ink-500"
                 >
                   استلام نقدية
                 </button>
@@ -268,7 +268,7 @@ export default function DriversPage() {
                 <button
                   onClick={() => assign(order)}
                   disabled={busy === order.id || !picked[order.id]}
-                  className="h-9 rounded-xl bg-brand-600 px-4 text-[11px] font-bold text-ink-900 disabled:bg-brand-300"
+                  className="h-9 rounded-xl bg-brand-600 px-4 text-[11px] font-bold text-ink-900 disabled:bg-ink-200 disabled:text-ink-500"
                 >
                   توزيع
                 </button>

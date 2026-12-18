@@ -49,7 +49,7 @@ export default function LoginPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-[480px] flex-col justify-center px-5">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-black">Gari Go Admin</h1>
+        <h1 className="text-2xl font-black">Gari Go · الإدارة</h1>
         <p className="text-sm text-ink-500">المالك برقم الموبايل · الموظف بالإيميل</p>
       </div>
       <form onSubmit={submit} className="space-y-3">

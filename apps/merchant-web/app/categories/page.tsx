@@ -31,7 +31,7 @@ export default function CategoriesPage() {
     <Shell title="أقسام المتجر">
       <div className="mb-3 space-y-2 rounded-2xl bg-white p-3 shadow-card">
         <input className="h-10 w-full rounded-xl border border-ink-300 px-3 text-sm" placeholder="اسم القسم بالعربي" value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
-        <input className="h-10 w-full rounded-xl border border-ink-300 px-3 text-sm" placeholder="Category name in English" value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
+        <input className="h-10 w-full rounded-xl border border-ink-300 px-3 text-sm" placeholder="اسم القسم بالإنجليزية" value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
         <button disabled={busy} onClick={add} className="h-10 w-full rounded-xl bg-brand-600 text-xs font-bold text-ink-900 disabled:bg-ink-300">
           إضافة قسم
         </button>

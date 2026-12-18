@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Gari Go Driver" };
+export const metadata: Metadata = { title: "Gari Go · المندوب" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

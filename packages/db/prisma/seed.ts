@@ -213,7 +213,7 @@ async function main() {
         adminUnitId: seed.adminUnitId,
         nameEn: `${seed.nameEn} - Main`,
         nameAr: `${seed.nameAr} - الفرع الرئيسي`,
-        addressLine: "Al Thawra Street",
+        addressLine: "شارع الثورة",
         phone: seed.phone,
       },
     });
@@ -289,7 +289,7 @@ async function main() {
     create: {
       phone: "+201200000001",
       email: "customer@example.com",
-      fullName: "Demo Customer",
+      fullName: "عميل تجريبي",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "CUSTOMER",
       isPhoneVerified: true,
@@ -301,7 +301,7 @@ async function main() {
     update: {},
     create: {
       phone: "+201000000001",
-      fullName: "Fresh Market Owner",
+      fullName: "صاحب سوق سوهاج الطازج",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "MERCHANT_USER",
       isPhoneVerified: true,
@@ -312,7 +312,7 @@ async function main() {
     update: {},
     create: {
       phone: "+201000000002",
-      fullName: "Pharmacy Owner",
+      fullName: "صاحب صيدلية المنشأة",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "MERCHANT_USER",
       isPhoneVerified: true,
@@ -335,7 +335,7 @@ async function main() {
     update: {},
     create: {
       phone: "+201200000009",
-      fullName: "Platform Admin",
+      fullName: "مدير المنصة",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "ADMIN",
       isPhoneVerified: true,
@@ -349,7 +349,7 @@ async function main() {
         customerId: customer.id,
         adminUnitId: kawthar.id,
         label: "Home",
-        street: "Al Thawra Street",
+        street: "شارع الثورة",
         building: "12",
         floor: "3",
         apartment: "7",

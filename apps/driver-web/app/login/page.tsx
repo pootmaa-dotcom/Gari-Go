@@ -56,7 +56,7 @@ export default function LoginPage() {
           placeholder="كلمة السر"
         />
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        <button disabled={busy} className="h-12 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-brand-300">
+        <button disabled={busy} className="h-12 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-200 disabled:text-ink-500">
           {busy ? "…" : "دخول"}
         </button>
       </form>

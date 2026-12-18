@@ -127,7 +127,7 @@ export default function ProductsPage() {
             </div>
             <div className="space-y-2.5">
               <input className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm" placeholder="الاسم بالعربي" value={draft.nameAr} onChange={(e) => setDraft({ ...draft, nameAr: e.target.value })} />
-              <input className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm" placeholder="Name in English" value={draft.nameEn} onChange={(e) => setDraft({ ...draft, nameEn: e.target.value })} />
+              <input className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm" placeholder="الاسم بالإنجليزية" value={draft.nameEn} onChange={(e) => setDraft({ ...draft, nameEn: e.target.value })} />
               <div className="flex gap-2">
                 <input className="h-11 flex-1 rounded-xl border border-ink-300 px-3 text-sm" placeholder="السعر (ج.م)" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
                 <input className="h-11 w-28 rounded-xl border border-ink-300 px-3 text-sm" placeholder="المخزون" inputMode="numeric" value={draft.stock} onChange={(e) => setDraft({ ...draft, stock: e.target.value })} />
