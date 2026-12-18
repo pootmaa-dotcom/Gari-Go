@@ -14,11 +14,14 @@ export DATABASE_URL="${DATABASE_URL:-postgresql://gari_app@127.0.0.1:55432/gari_
 export DATABASE_URL_MIGRATE="${DATABASE_URL_MIGRATE:-postgresql://postgres@127.0.0.1:55432/gari_go?schema=public}"
 export API_PORT="${API_PORT:-4000}"
 export API_GLOBAL_PREFIX="${API_GLOBAL_PREFIX:-api/v1}"
-export WEB_ORIGIN="${WEB_ORIGIN:-http://localhost:3000,http://localhost:3001,http://localhost:3002}"
+export WEB_ORIGIN="${WEB_ORIGIN:-http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003}"
 export JWT_ACCESS_SECRET="${JWT_ACCESS_SECRET:-local-dev-access-secret}"
 export JWT_REFRESH_SECRET="${JWT_REFRESH_SECRET:-local-dev-refresh-secret}"
 export KASHIER_MODE="${KASHIER_MODE:-local-stub}"
 export KASHIER_WEBHOOK_SECRET="${KASHIER_WEBHOOK_SECRET:-local-test-webhook-secret}"
+# the suite places many orders from one address in seconds; the production
+# per-customer ceiling (10/minute) stays the default in the guard itself
+export THROTTLE_ORDER_MAX_PER_MINUTE="${THROTTLE_ORDER_MAX_PER_MINUTE:-200}"
 
 echo "== 1/7 database reset and migrations"
 (cd packages/db && DATABASE_URL="$DATABASE_URL_MIGRATE" npx prisma migrate reset --force --skip-generate >/tmp/migrate.log 2>&1)

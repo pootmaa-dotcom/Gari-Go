@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Price } from "@gari-go/ui-web";
 import { STATUS_AR, apiFetch, readSession } from "@/lib/api";
 import { BottomNav } from "@/components/bottom-nav";
@@ -25,7 +25,11 @@ interface OrderDetail {
   merchant: { nameAr: string; nameEn: string };
   items: Array<{ id: string; nameAr: string; quantity: number; lineTotalMinor: number }>;
   timeline: TimelineStep[];
+  /** present only once the platform has given the order to a driver */
+  driver: { fullName: string; phone: string; status: string } | null;
 }
+
+const FINAL = ["DELIVERED", "CANCELLED_BY_CUSTOMER", "CANCELLED_BY_MERCHANT", "CANCELLED_BY_PLATFORM", "REFUNDED"];
 
 const FLOW = ["AWAITING_MERCHANT", "CONFIRMED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED"];
 
@@ -34,16 +38,31 @@ export default function OrderPage() {
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     const session = readSession();
     if (!session) {
       setError("سجّل الدخول لعرض الطلب");
       return;
     }
-    void apiFetch<OrderDetail>(`/orders/${params.id}`, { token: session.accessToken })
-      .then(setOrder)
-      .catch(() => setError("تعذر تحميل الطلب"));
+    try {
+      setOrder(await apiFetch<OrderDetail>(`/orders/${params.id}`, { token: session.accessToken }));
+    } catch {
+      setError("تعذر تحميل الطلب");
+    }
   }, [params.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // The order moves on the platform's side, not in this tab: a driver is
+  // assigned, the parcel is picked up. Keep asking while the order is live so
+  // the customer does not have to pull to refresh. Stops once it is final.
+  useEffect(() => {
+    if (!order || FINAL.includes(order.status)) return;
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [order?.status, load, order]);
 
   if (error) {
     return (
@@ -96,6 +115,19 @@ export default function OrderPage() {
           })}
         </ol>
       </section>
+
+      {order.driver ? (
+        <section className="mt-5 rounded-2xl border border-brand-100 bg-brand-50 p-4">
+          <h2 className="text-sm font-bold text-brand-700">المندوب</h2>
+          <p className="mt-1 text-sm font-bold text-ink-900">{order.driver.fullName}</p>
+          <a href={`tel:${order.driver.phone}`} className="mt-0.5 block text-xs font-semibold text-brand-700" dir="ltr">
+            {order.driver.phone}
+          </a>
+          <p className="mt-1 text-[11px] text-ink-500">
+            {order.driver.status === "DELIVERED" ? "سلّم طلبك" : order.driver.status === "PICKED_UP" ? "استلم طلبك وفي الطريق إليك" : "في طريقه لاستلام طلبك"}
+          </p>
+        </section>
+      ) : null}
 
       <section className="mt-6">
         <h2 className="mb-2 text-sm font-bold">المنتجات</h2>

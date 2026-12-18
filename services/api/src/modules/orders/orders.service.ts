@@ -243,9 +243,22 @@ export class OrdersService {
       tx.merchant.findUnique({ where: { id: order.merchantId }, select: { nameAr: true, nameEn: true } }),
     );
 
+    // The driver's name and phone appear only once someone is assigned: the
+    // customer needs to know who is coming, and nothing before that.
+    const delivery = await this.prisma.runAsPlatform((tx) =>
+      tx.delivery.findUnique({
+        where: { orderId: order.id },
+        include: { driver: { include: { user: { select: { fullName: true, phone: true } } } } },
+      }),
+    );
+    const driver = delivery?.driver
+      ? { fullName: delivery.driver.user.fullName, phone: delivery.driver.user.phone, status: delivery.status }
+      : null;
+
     return {
       ...this.toDto(order),
       merchant: { nameAr: merchant?.nameAr ?? "", nameEn: merchant?.nameEn ?? "" },
+      driver,
       items: order.items.map((i) => ({
         id: i.id,
         nameAr: i.nameArSnapshot,

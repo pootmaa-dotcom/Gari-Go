@@ -29,7 +29,8 @@ worker.
 | --- | --- | --- |
 | `apps/customer-web` | Next.js storefront: browse merchants, cart, checkout, order tracking | API, public endpoints + customer token |
 | `apps/merchant-web` | Next.js seller console: catalog, orders, balances, settlements | API, merchant token + `X-Merchant-Id` |
-| `apps/admin-web` | Next.js platform console: merchants, orders, settlements, audit | API, admin token |
+| `apps/admin-web` | Next.js platform console: merchants, orders, drivers, settlements, audit | API, admin token |
+| `apps/driver-web` | Next.js courier screen: assigned deliveries, pickup, delivered, cash owed. The same screen the native app renders | API, driver cookie |
 | `apps/customer-app` | Expo app for customers | same API |
 | `apps/merchant-app` | Expo app for sellers | same API |
 | `apps/admin-app` | Expo app for platform staff | same API |

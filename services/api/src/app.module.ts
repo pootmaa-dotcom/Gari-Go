@@ -13,6 +13,7 @@ import { MerchantModule } from "./modules/merchant/merchant.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { PricingModule } from "./modules/pricing/pricing.module";
+import { DriversModule } from "./modules/drivers/drivers.module";
 import { StaffModule } from "./modules/staff/staff.module";
 
 @Module({
@@ -26,6 +27,7 @@ import { StaffModule } from "./modules/staff/staff.module";
     MerchantModule,
     PaymentsModule,
     PricingModule,
+    DriversModule,
     FinanceModule,
     AdminModule,
     StaffModule,

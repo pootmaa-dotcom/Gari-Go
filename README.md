@@ -155,6 +155,7 @@ pnpm web:admin
 | http://localhost:3000 | موقع العميل |
 | http://localhost:3001 | لوحة التاجر |
 | http://localhost:3002 | لوحة الإدارة |
+| http://localhost:3003 | شاشة المندوب |
 
 ### 11. ادخل بحساب تجريبي
 
@@ -281,6 +282,7 @@ Then, in three more terminals:
 pnpm web:customer   # http://localhost:3000
 pnpm web:merchant   # http://localhost:3001
 pnpm web:admin      # http://localhost:3002
+pnpm web:driver     # http://localhost:3003
 ```
 
 Health check: `curl http://localhost:4000/api/v1/health` returns

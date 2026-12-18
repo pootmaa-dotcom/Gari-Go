@@ -1044,6 +1044,119 @@ async function main() {
   const cleared = (logout.headers.getSetCookie?.() ?? []).filter((c) => /gari_at=;|gari_at=$|gari_at=;\s/.test(c) || c.startsWith("gari_at=;"));
   check("logging out clears the cookies", cleared.length > 0, String((logout.headers.getSetCookie?.() ?? []).length));
 
+  console.log("\n21. drivers, assignment and cash on delivery");
+  const driverPhone = `+2010${String(Date.now()).slice(-8)}`;
+  const driver = await call("POST", "/admin/drivers", {
+    token: adminToken,
+    body: { fullName: "محمد المندوب", phone: driverPhone, password: "Passw0rd!23", governorateCode: 19 },
+    expectStatus: 201,
+  });
+  check("the owner can create a driver", typeof driver.body?.id === "string", JSON.stringify(driver.body ?? {}));
+
+  const driverLogin = await call("POST", "/auth/login", { body: { phone: driverPhone, password: "Passw0rd!23" }, expectStatus: 201 });
+  const driverToken = driverLogin.body?.accessToken;
+  check("a driver can sign in", typeof driverToken === "string");
+
+  const driverList = await call("GET", "/admin/drivers", { token: adminToken, expectStatus: 200 });
+  check("the owner sees drivers with what they owe", Array.isArray(driverList.body) && driverList.body.some((d) => d.id === driver.body.id), String((driverList.body ?? []).length));
+
+  // assignment only for an accepted order
+  const freshOrder = await call("POST", "/orders", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" },
+    headers: { "idempotency-key": `smoke-driver-${Date.now()}` },
+    expectStatus: 201,
+  });
+  const assignBeforeAccept = await call("POST", `/admin/orders/${freshOrder.body.id}/assign`, {
+    token: adminToken,
+    body: { driverId: driver.body.id },
+  });
+  check("an order the merchant has not accepted cannot be assigned", assignBeforeAccept.status === 400, String(assignBeforeAccept.status));
+
+  await call("PATCH", `/merchant/orders/${freshOrder.body.id}/status`, { token: ownerToken, body: { status: "CONFIRMED" }, expectStatus: 200 });
+  const assigned = await call("POST", `/admin/orders/${freshOrder.body.id}/assign`, {
+    token: adminToken,
+    body: { driverId: driver.body.id },
+    expectStatus: 201,
+  });
+  check("an accepted order can be assigned", assigned.body?.status === "ASSIGNED", String(assigned.body?.status));
+  const assignedTwice = await call("POST", `/admin/orders/${freshOrder.body.id}/assign`, {
+    token: adminToken,
+    body: { driverId: driver.body.id },
+  });
+  check("the same order cannot be assigned twice", assignedTwice.status === 409, String(assignedTwice.status));
+
+  // the customer sees who is coming
+  const customerView = await call("GET", `/orders/${freshOrder.body.id}`, { token: customerToken, expectStatus: 200 });
+  check(
+    "the customer sees the driver's name and phone once assigned",
+    customerView.body?.driver?.fullName === "محمد المندوب" && customerView.body?.driver?.phone === driverPhone,
+    JSON.stringify(customerView.body?.driver ?? null),
+  );
+
+  // the driver's own view
+  const myWork = await call("GET", "/driver/deliveries", { token: driverToken, expectStatus: 200 });
+  check("the driver sees the assigned delivery with the amount to collect", (myWork.body?.deliveries ?? []).length >= 1, String((myWork.body?.deliveries ?? []).length));
+
+  const deliverBeforePickup = await call("POST", `/driver/deliveries/${freshOrder.body.id}/deliver`, { token: driverToken });
+  check("an order cannot be delivered before pickup", deliverBeforePickup.status === 400, String(deliverBeforePickup.status));
+
+  const pickup = await call("POST", `/driver/deliveries/${freshOrder.body.id}/pickup`, { token: driverToken, expectStatus: 201 });
+  check("the driver marks it picked up", pickup.body?.status === "PICKED_UP", String(pickup.body?.status));
+  const delivered = await call("POST", `/driver/deliveries/${freshOrder.body.id}/deliver`, { token: driverToken, expectStatus: 201 });
+  check("then delivered, and the cash is recorded against the driver", delivered.body?.outstandingMinor === delivered.body?.cashCollectedMinor, JSON.stringify(delivered.body ?? {}));
+  const deliveredTwice = await call("POST", `/driver/deliveries/${freshOrder.body.id}/deliver`, { token: driverToken });
+  check("the same delivery cannot be marked delivered twice", deliveredTwice.status === 409, String(deliveredTwice.status));
+
+  // a second delivery, so the cash test has two orders to work with
+  const secondOrder = await call("POST", "/orders", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 2 }], paymentMethod: "CASH_ON_DELIVERY" },
+    headers: { "idempotency-key": `smoke-driver2-${Date.now()}` },
+    expectStatus: 201,
+  });
+  await call("PATCH", `/merchant/orders/${secondOrder.body.id}/status`, { token: ownerToken, body: { status: "CONFIRMED" }, expectStatus: 200 });
+  await call("POST", `/admin/orders/${secondOrder.body.id}/assign`, { token: adminToken, body: { driverId: driver.body.id }, expectStatus: 201 });
+  await call("POST", `/driver/deliveries/${secondOrder.body.id}/pickup`, { token: driverToken, expectStatus: 201 });
+  const secondDelivered = await call("POST", `/driver/deliveries/${secondOrder.body.id}/deliver`, { token: driverToken, expectStatus: 201 });
+
+  const firstCash = delivered.body?.cashCollectedMinor;
+  const secondCash = secondDelivered.body?.cashCollectedMinor;
+  check("both deliveries put cash in the driver's hands", (secondDelivered.body?.outstandingMinor ?? 0) === firstCash + secondCash, `${secondDelivered.body?.outstandingMinor} vs ${firstCash}+${secondCash}`);
+
+  const cashIn = await call("POST", `/admin/drivers/${driver.body.id}/cash-in`, {
+    token: adminToken,
+    body: { amountMinor: firstCash, note: "تسليم نقدية أول" },
+    expectStatus: 201,
+  });
+  check(
+    "handing in the first order leaves exactly the second outstanding",
+    cashIn.body?.outstandingMinor === secondCash,
+    `${cashIn.body?.outstandingMinor} vs ${secondCash}`,
+  );
+  const overCash = await call("POST", `/admin/drivers/${driver.body.id}/cash-in`, {
+    token: adminToken,
+    body: { amountMinor: secondCash + 1 },
+  });
+  check("a driver cannot hand in more than they owe", overCash.status === 400, String(overCash.status));
+
+  // a deactivated driver cannot be assigned
+  await call("PATCH", `/admin/drivers/${driver.body.id}`, { token: adminToken, body: { isActive: false }, expectStatus: 200 });
+  const thirdOrder = await call("POST", "/orders", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" },
+    headers: { "idempotency-key": `smoke-driver3-${Date.now()}` },
+    expectStatus: 201,
+  });
+  await call("PATCH", `/merchant/orders/${thirdOrder.body.id}/status`, { token: ownerToken, body: { status: "CONFIRMED" }, expectStatus: 200 });
+  const assignDeactivated = await call("POST", `/admin/orders/${thirdOrder.body.id}/assign`, {
+    token: adminToken,
+    body: { driverId: driver.body.id },
+  });
+  check("a deactivated driver cannot be assigned", assignDeactivated.status === 400, String(assignDeactivated.status));
+  const driverAfterOff = await call("GET", "/driver/deliveries", { token: driverToken });
+  check("a deactivated driver cannot act on deliveries", driverAfterOff.status === 403 || driverAfterOff.status === 401 || driverAfterOff.status === 400, String(driverAfterOff.status));
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);

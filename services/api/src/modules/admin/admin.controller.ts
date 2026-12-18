@@ -191,7 +191,13 @@ export class AdminController {
         where: status ? { status: status as never } : {},
         orderBy: { placedAt: "desc" },
         take: 60,
-        include: { merchant: { select: { nameEn: true, nameAr: true } }, items: { select: { quantity: true } } },
+        include: {
+          merchant: { select: { nameEn: true, nameAr: true } },
+          items: { select: { quantity: true } },
+          // who is carrying it, so the assignment screen can tell an assigned
+          // order from one still waiting for a driver
+          delivery: { include: { driver: { include: { user: { select: { fullName: true, phone: true } } } } } },
+        },
       }),
     );
     return rows.map((o) => ({
@@ -206,6 +212,9 @@ export class AdminController {
       itemCount: o.items.reduce((a, i) => a + i.quantity, 0),
       placedAt: iso(o.placedAt),
       paymentMethod: o.paymentMethod,
+      driver: o.delivery?.driver
+        ? { id: o.delivery.driver.id, fullName: o.delivery.driver.user.fullName, phone: o.delivery.driver.user.phone, deliveryStatus: o.delivery.status }
+        : null,
     }));
   }
 

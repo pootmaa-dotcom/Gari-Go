@@ -22,7 +22,8 @@
     "api:start": "node --env-file=.env services/api/dist/main.js",
     "web:customer": "pnpm --filter @gari-go/customer-web start",
     "web:merchant": "pnpm --filter @gari-go/merchant-web start",
-    "web:admin": "pnpm --filter @gari-go/admin-web start"
+    "web:admin": "pnpm --filter @gari-go/admin-web start",
+    "web:driver": "pnpm --filter @gari-go/driver-web start"
   },
   "devDependencies": {
     "turbo": "2.3.3",

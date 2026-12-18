@@ -6,12 +6,18 @@ import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable } 
  * deployment needs the same counters in Redis, which is why the limit lives in
  * one guard rather than scattered through controllers.
  */
+// The order-creation ceiling is overridable so the smoke suite, which places
+// about fifteen orders from one address in a few seconds, can run against a
+// realistic per-customer limit instead of locking itself out. Production keeps
+// the default below; the suite sets THROTTLE_ORDER_MAX_PER_MINUTE explicitly.
+const ORDER_MAX = Number(process.env.THROTTLE_ORDER_MAX_PER_MINUTE ?? 10);
+
 const LIMITS: Array<{ pattern: RegExp; windowMs: number; max: number; methods?: string[] }> = [
   { pattern: /\/auth\/(login|register|refresh)$/, windowMs: 5 * 60_000, max: 20 },
   // creating an order costs work; reading the order list does not. Without the
   // method check this also throttled GET /orders and GET /merchant/orders, so a
   // merchant refreshing their queue ten times a minute was locked out.
-  { pattern: /\/orders$/, windowMs: 60_000, max: 10, methods: ["POST"] },
+  { pattern: /\/orders$/, windowMs: 60_000, max: ORDER_MAX, methods: ["POST"] },
   { pattern: /\/webhooks\//, windowMs: 60_000, max: 120 },
 ];
 

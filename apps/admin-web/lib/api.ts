@@ -106,6 +106,8 @@ export interface AdminOrder {
   itemCount: number;
   placedAt: string;
   paymentMethod: string;
+  /** the driver carrying it, or null while it waits for one */
+  driver: { id: string; fullName: string; phone: string; deliveryStatus: string } | null;
 }
 
 export interface CommissionRuleRow {

@@ -3,9 +3,9 @@
 The running record of what is finished, what is outstanding and what was
 deferred. Updated at the end of every phase, shipped with the phase archive.
 
-Last updated: phase 4 (staff, money gating, pricing pipeline).
+Last updated: phase 6 (drivers, delivery and cash reconciliation).
 
-Test count: `./scripts/verify.sh` - **263 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
+Test count: `./scripts/verify.sh` - **299 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
 
 ## Finished and verified
 
@@ -26,7 +26,13 @@ Test count: `./scripts/verify.sh` - **263 passed, 0 failed**. `./scripts/verify-
 | Backup and restore | Timestamped backup with a manifest, a restore that verifies the archive and compares row counts and the merchant payable total, and a test that runs the suite on a restored copy and proves money survives (docs/11) |
 | Account protection | scrypt hashing, password rules, lockout that ignores case and whitespace, password change revoking access and refresh tokens for customers and staff alike, every login attempt audited, security headers (docs/11) |
 | Cookie sessions | The three web apps sign in with httpOnly SameSite cookies; state-changing cookie requests need the CSRF token; the mobile app keeps the bearer header |
-| Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice |
+| Drivers | The owner creates a driver tied to a governorate and markaz, and deactivates one; a deactivated driver cannot be assigned work or open their screen |
+| Assignment | An accepted order is given to one driver at a time from the admin screen; a second assignment of the same order is refused with 409, an unaccepted order and a deactivated driver with 400 |
+| Driver screen | The driver's own view: address, the customer's note, the cash to collect, and the one action that moves the delivery on (pickup, then delivered). Nothing else is on it |
+| Cash on delivery | Marking delivered records the cash against the driver; the outstanding figure is what they collected minus what they handed in, computed from both records every time, never stored as a running guess. Handing in more than is owed is refused |
+| Customer view | Once a driver is assigned the customer sees the driver's name and phone; the order page refreshes itself every five seconds while the order is live, so the status moves without a pull |
+| Refused states | Delivering before pickup, delivering twice, assigning a deactivated driver, assigning an order the merchant has not accepted, handing in more cash than is owed: each one is a named test in the suite |
+| Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice, admin driver and assignment screen, driver screen, customer order with the driver on it |
 | Ledger | Append-only, balanced double entry, zero lines never posted |
 | Selling only from the seller app | A customer account is refused on every seller route; the customer app has no seller route, link or invitation, checked by the suite |
 
@@ -34,13 +40,13 @@ Test count: `./scripts/verify.sh` - **263 passed, 0 failed**. `./scripts/verify-
 
 1. Documents are submitted as a value plus a link, not an upload. There is no file storage yet, so the reviewer opens the link; an upload with a private store is the next step.
 2. The mobile apps are not built.
-5. Data backup and restore: designed, not built.
 7. No 2FA, no session listing, no new-device alerts. The CSRF token is a double-submit cookie rather than a server-bound token.
 
 ## Deferred
 
 - Real payment gateway. Kashier is a local stub: signature checks, replay window, idempotency and amount matching are implemented and tested, but no live key is configured and nothing talks to Kashier.
-- Push notifications, driver app, ratings, search ranking.
+- Push notifications, ratings, search ranking.
+- The native driver app. The driver's screen ships as a web app (port 3003) and is what the capture shows; the Expo app is written but no APK is built (docs/MOBILE-BUILD.md).
 - Deployment. Nothing is hosted; the project runs locally.
 
 ## Standing conditions
