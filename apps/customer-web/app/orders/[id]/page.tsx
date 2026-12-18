@@ -25,6 +25,10 @@ interface OrderDetail {
   merchant: { nameAr: string; nameEn: string };
   items: Array<{ id: string; nameAr: string; quantity: number; lineTotalMinor: number }>;
   timeline: TimelineStep[];
+  /** the breakdown the order was priced with, frozen at checkout */
+  pricingSnapshot: {
+    lines?: Array<{ kind: string; labelAr: string; amountMinor: number; customerMinor: number; borneBy: string }>;
+  } | null;
   /** present only once the platform has given the order to a driver */
   driver: { fullName: string; phone: string; status: string } | null;
 }
@@ -150,6 +154,16 @@ export default function OrderPage() {
             <span className="text-ink-500">التوصيل</span>
             <Price minor={order.deliveryFeeMinor} locale="ar" />
           </div>
+          {/* What checkout charged, with the same labels. A customer who paid a
+              fee has to be able to find it on the order afterwards. */}
+          {(order.pricingSnapshot?.lines ?? [])
+            .filter((line) => line.kind !== "DELIVERY" && line.customerMinor > 0)
+            .map((line) => (
+              <div key={`${line.kind}-${line.labelAr}`} className="mt-1 flex justify-between">
+                <span className="text-ink-500">{line.labelAr}</span>
+                <Price minor={line.customerMinor} locale="ar" />
+              </div>
+            ))}
           <div className="mt-2 flex justify-between border-t border-ink-200 pt-2 font-bold">
             <span>الإجمالي</span>
             <Price minor={order.totalMinor} locale="ar" />

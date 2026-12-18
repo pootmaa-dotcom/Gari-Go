@@ -636,6 +636,38 @@ async function main() {
     JSON.stringify({ line: roundingLine?.amountMinor, total: rounding.body?.customerTotalMinor }),
   );
 
+  // the breakdown has to survive the order: a customer charged a fee must find
+  // it on the order page, not only on the invoice they saw at checkout
+  const taxedOrder = await call("POST", "/orders", {
+    token: customerToken,
+    body: {
+      merchantSlug: "sohag-fresh-market",
+      addressId,
+      items: [{ productId: tomatoes.id, quantity: 2 }],
+      paymentMethod: "CASH_ON_DELIVERY",
+    },
+    headers: { "idempotency-key": `smoke-fee-on-order-${Date.now()}` },
+    expectStatus: 201,
+  });
+  const taxedOrderDetail = await call("GET", `/orders/${taxedOrder.body?.id}`, { token: customerToken, expectStatus: 200 });
+  const orderTaxLine = (taxedOrderDetail.body?.pricingSnapshot?.lines ?? []).find((l) => l.kind === "TAX");
+  check(
+    "the order keeps the customer-borne fee with its label",
+    orderTaxLine?.labelAr === "ضريبة القيمة المضافة" && orderTaxLine?.customerMinor > 0,
+    JSON.stringify(orderTaxLine ?? {}),
+  );
+  check(
+    "and the order total is the items, the delivery and that fee",
+    taxedOrderDetail.body?.totalMinor ===
+      taxedOrderDetail.body?.itemsSubtotalMinor + taxedOrderDetail.body?.deliveryFeeMinor + (orderTaxLine?.customerMinor ?? 0),
+    JSON.stringify({
+      total: taxedOrderDetail.body?.totalMinor,
+      items: taxedOrderDetail.body?.itemsSubtotalMinor,
+      delivery: taxedOrderDetail.body?.deliveryFeeMinor,
+      fee: orderTaxLine?.customerMinor,
+    }),
+  );
+
   // the electronic payment fee exists only for electronic payments
   await call("POST", "/admin/fee-rules", {
     token: adminToken,
