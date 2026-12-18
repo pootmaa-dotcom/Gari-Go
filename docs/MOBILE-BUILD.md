@@ -1,6 +1,7 @@
 # Building the Android apps here
 
-Status: toolchain installed and verified, no app source yet, no APK yet.
+Status: the seller app is written and the Android project is generated. The APK
+build fails on this machine for a memory reason, not a code reason. Details below.
 
 ## What is in this environment now
 
@@ -21,6 +22,41 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 RN 0.76 needs JDK 17; the machine's default JDK is 11, which is why the JDK is
 downloaded rather than used in place.
+
+## What is already done
+
+- `apps/merchant-app/App.tsx`: sign-in, orders, products, pricing preview and
+  documents, all reading from the API. The pricing preview renders what
+  `/merchant/pricing-preview` returns and computes nothing itself.
+- `npx expo prebuild --platform android` has run; `android/` exists, no `ios/`.
+- Two real build defects found and fixed on the way:
+  1. Expo SDK 52 pins Kotlin 1.9.24 while the bundled Compose compiler needs
+     1.9.25. Fixed by pinning the classpath in `android/build.gradle` to
+     `kotlin-gradle-plugin:1.9.25`.
+  2. A killed Kotlin daemon left `:expo-modules-core:compileDebugKotlin`
+     marked up-to-date with no classes, so the Java step could not find
+     `ExpoModulesPackage`. Fixed by deleting that module's `android/build` and
+     rebuilding.
+
+## Why there is no APK from this machine
+
+The machine has about 2 GB of RAM, and the Android build needs more. The kernel
+log records it plainly:
+
+```
+oom-kill: ... global_oom ... task=java
+Out of memory: Killed process ... (java) total-vm:2497220kB, anon-rss:1023780kB
+```
+
+Tried and still killed: `-Xmx900m`, then `-Xmx768m` with
+`kotlin.compiler.execution.strategy=in-process`, `--max-workers=1` and
+`org.gradle.parallel=false`. This is an environment limit, not a project one.
+
+## How to get the APK, in order of least effort
+
+1. Any machine with 8 GB or more: run the commands above; it is the same tree.
+2. EAS Build on the owner's own Expo account: `npx eas build -p android
+   --profile preview`. His account, his build, no store account needed.
 
 ## What is still missing before an APK exists
 
