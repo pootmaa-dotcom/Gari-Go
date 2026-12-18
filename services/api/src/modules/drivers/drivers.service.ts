@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { OrdersService } from "../orders/orders.service";
 import { PrismaService } from "../../common/prisma.service";
 import { hashPassword } from "../../common/tokens";
 import { iso, money } from "../../common/serialize";
@@ -13,7 +14,37 @@ import { requireEgyptianPhone, requireMinor, requirePassword, requireString } fr
  */
 @Injectable()
 export class DriversService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrdersService,
+  ) {}
+
+  /**
+   * The delivery is not the only thing that moves: the order has to follow it,
+   * or the customer's tracking stops at "accepted" and the delivered order never
+   * posts its ledger entries. The order state machine only allows one step at a
+   * time, so this walks it forward to the target and no further.
+   */
+  private async advanceOrder(
+    orderId: string,
+    merchantId: string,
+    target: "OUT_FOR_DELIVERY" | "DELIVERED",
+    driverUserId: string,
+  ) {
+    const rank = ["AWAITING_MERCHANT", "CONFIRMED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED"];
+    const path = target === "OUT_FOR_DELIVERY"
+      ? ["PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"]
+      : ["PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED"];
+    for (const step of path) {
+      const order = await this.prisma.runAsPlatform((tx) =>
+        tx.order.findUnique({ where: { id: orderId }, select: { status: true } }),
+      );
+      if (!order) throw new NotFoundException("order not found");
+      const current = rank.indexOf(order.status);
+      if (current < 0 || current >= rank.indexOf(step)) continue;
+      await this.orders.updateStatus(merchantId, orderId, step, driverUserId, "driver delivery", "DRIVER");
+    }
+  }
 
   async create(input: Record<string, unknown>) {
     const fullName = requireString(input.fullName, "fullName", { min: 2, max: 120 });
@@ -202,6 +233,10 @@ export class DriversService {
     const updated = await this.prisma.runAsPlatform((tx) =>
       tx.delivery.update({ where: { id: delivery.id }, data: { status: "PICKED_UP", pickedUpAt: new Date() } }),
     );
+    const order = await this.prisma.runAsPlatform((tx) =>
+      tx.order.findUnique({ where: { id: orderId }, select: { merchantId: true } }),
+    );
+    if (order) await this.advanceOrder(orderId, order.merchantId, "OUT_FOR_DELIVERY", driverUserId);
     return { orderId, status: updated.status };
   }
 
@@ -224,6 +259,7 @@ export class DriversService {
       }
       return row;
     });
+    await this.advanceOrder(orderId, order.merchantId, "DELIVERED", driverUserId);
     const after = await this.outstanding(driver.id);
     return { orderId, status: updated.status, cashCollectedMinor: money(updated.cashCollectedMinor), outstandingMinor: after.outstandingMinor };
   }

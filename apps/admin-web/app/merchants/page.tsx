@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, type MerchantRow } from "@/lib/api";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 const STATUS_AR: Record<string, string> = {
   DRAFT: "مسودة",
@@ -12,11 +13,17 @@ const STATUS_AR: Record<string, string> = {
 };
 
 export default function MerchantsPage() {
+  const [forbidden, setForbidden] = useState(false);
   const [rows, setRows] = useState<MerchantRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    void apiFetch<MerchantRow[]>("/admin/merchants").then(setRows).catch(() => setRows([]));
+    void apiFetch<MerchantRow[]>("/admin/merchants")
+      .then(setRows)
+      .catch((e) => {
+        if ((e as { status?: number }).status === 403) setForbidden(true);
+        setRows([]);
+      });
   }, []);
   useEffect(load, [load]);
 

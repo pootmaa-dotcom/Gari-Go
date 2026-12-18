@@ -9,7 +9,7 @@ import { API_URL, saveSession } from "@/lib/api";
  */
 export default function LoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState("+201200000009");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -1,3 +1,4 @@
+import { arabicError } from "@gari-go/ui-web";
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
 export interface Session {
@@ -58,7 +59,7 @@ export async function apiFetch<T>(
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const message = Array.isArray(data?.message) ? data.message.join(", ") : (data?.message ?? `HTTP ${res.status}`);
-    throw new Error(String(message));
+    throw new Error(arabicError(String(message), res.status));
   }
   return data as T;
 }

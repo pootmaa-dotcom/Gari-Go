@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 interface AuditRow {
   id: string;
@@ -29,12 +30,19 @@ const ACTION_AR: Record<string, string> = {
 };
 
 export default function AuditPage() {
+  const [forbidden, setForbidden] = useState(false);
   const [rows, setRows] = useState<AuditRow[]>([]);
 
   useEffect(() => {
-    void apiFetch<AuditRow[]>("/admin/audit?limit=100").then(setRows).catch(() => setRows([]));
+    void apiFetch<AuditRow[]>("/admin/audit?limit=100")
+      .then(setRows)
+      .catch((e) => {
+        if ((e as { status?: number }).status === 403) setForbidden(true);
+        setRows([]);
+      });
   }, []);
 
+  if (forbidden) return <NoAccess title="صلاحيات" />;
   return (
     <Shell title="سجل العمليات">
       <div className="space-y-1.5">

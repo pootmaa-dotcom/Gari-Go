@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { ALL_PERMISSIONS, PERMISSION_LABEL_AR } from "@/lib/permissions";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 interface RoleRow {
   id: string;
@@ -14,6 +15,7 @@ interface RoleRow {
 }
 
 export default function RolesPage() {
+  const [forbidden, setForbidden] = useState(false);
   const [rows, setRows] = useState<RoleRow[]>([]);
   const [selected, setSelected] = useState<RoleRow | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
@@ -22,7 +24,12 @@ export default function RolesPage() {
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    void apiFetch<RoleRow[]>("/admin/roles").then(setRows).catch(() => setRows([]));
+    void apiFetch<RoleRow[]>("/admin/roles")
+      .then(setRows)
+      .catch((e) => {
+        if ((e as { status?: number }).status === 403) setForbidden(true);
+        setRows([]);
+      });
   }, []);
   useEffect(load, [load]);
 
@@ -59,6 +66,7 @@ export default function RolesPage() {
     }
   }
 
+  if (forbidden) return <NoAccess title="صلاحيات" />;
   return (
     <Shell title="الأدوار والصلاحيات">
       <div className="space-y-2">

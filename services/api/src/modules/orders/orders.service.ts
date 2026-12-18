@@ -365,7 +365,14 @@ export class OrdersService {
   }
 
   /** Merchant side: move an order through the state machine. */
-  async updateStatus(merchantId: string, orderId: string, nextStatusRaw: unknown, actorId: string, note?: string) {
+  async updateStatus(
+    merchantId: string,
+    orderId: string,
+    nextStatusRaw: unknown,
+    actorId: string,
+    note?: string,
+    actorType: "CUSTOMER" | "MERCHANT" | "ADMIN" | "DRIVER" | "SYSTEM" = "MERCHANT",
+  ) {
     const nextStatus = requireString(nextStatusRaw, "status", { max: 40 });
 
     return this.prisma.runAsMerchant(merchantId, async (tx) => {
@@ -396,7 +403,7 @@ export class OrdersService {
           orderId: order.id,
           fromStatus: order.status,
           toStatus: nextStatus as never,
-          actorType: "MERCHANT",
+          actorType: actorType as never,
           actorId,
           note: note ?? null,
         },

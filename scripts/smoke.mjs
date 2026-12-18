@@ -128,6 +128,26 @@ async function main() {
   const addressId = addresses.body?.[0]?.id;
   check("customer has a seeded address", typeof addressId === "string", JSON.stringify(addresses.body));
 
+  // a customer who has just registered has no address, and without one cannot
+  // check out at all, so creating one is part of the flow and not a nicety
+  const freshAddresses = await call("GET", "/auth/me/addresses", { token: registered.body?.accessToken, expectStatus: 200 });
+  check("a new customer starts with no address", (freshAddresses.body ?? []).length === 0, String((freshAddresses.body ?? []).length));
+  const unitsForNewAddress = await call("GET", "/geo/governorates/19/units", { expectStatus: 200 });
+  const firstUnit = (unitsForNewAddress.body?.units ?? [])[0];
+  const createdAddress = await call("POST", "/auth/me/addresses", {
+    token: registered.body?.accessToken,
+    body: { adminUnitId: firstUnit?.id, street: "شارع اختبار 12", label: "المنزل" },
+    expectStatus: 201,
+  });
+  check("a customer can create their own address", typeof createdAddress.body?.id === "string", JSON.stringify(createdAddress.body ?? {}));
+  const afterCreate = await call("GET", "/auth/me/addresses", { token: registered.body?.accessToken, expectStatus: 200 });
+  check("the first address becomes the default", afterCreate.body?.[0]?.isDefault === true, JSON.stringify(afterCreate.body?.[0] ?? {}));
+  const badAddress = await call("POST", "/auth/me/addresses", {
+    token: registered.body?.accessToken,
+    body: { adminUnitId: "no-such-area", street: "شارع اختبار" },
+  });
+  check("an address in an unknown area is refused", badAddress.status === 400, String(badAddress.status));
+
   const unauth = await call("GET", "/orders");
   check("protected route rejects anonymous callers", unauth.status === 401, String(unauth.status));
 
@@ -1115,6 +1135,17 @@ async function main() {
   check("then delivered, and the cash is recorded against the driver", delivered.body?.outstandingMinor === delivered.body?.cashCollectedMinor, JSON.stringify(delivered.body ?? {}));
   const deliveredTwice = await call("POST", `/driver/deliveries/${freshOrder.body.id}/deliver`, { token: driverToken });
   check("the same delivery cannot be marked delivered twice", deliveredTwice.status === 409, String(deliveredTwice.status));
+  const orderAfterDelivery = await call("GET", `/orders/${freshOrder.body.id}`, { token: customerToken, expectStatus: 200 });
+  check(
+    "the order itself is delivered, so the customer's tracking moves",
+    orderAfterDelivery.body?.status === "DELIVERED",
+    String(orderAfterDelivery.body?.status),
+  );
+  check(
+    "and a cash order delivered by a driver is marked paid",
+    orderAfterDelivery.body?.paymentStatus === "PAID",
+    String(orderAfterDelivery.body?.paymentStatus),
+  );
 
   // a second delivery, so the cash test has two orders to work with
   const secondOrder = await call("POST", "/orders", {

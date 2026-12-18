@@ -4,6 +4,7 @@ import { Price } from "@gari-go/ui-web";
 import Link from "next/link";
 import { apiFetch, type SettlementRow } from "@/lib/api";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 const SETTLEMENT_AR: Record<string, string> = {
   DRAFT: "مسودة",
@@ -15,12 +16,18 @@ const SETTLEMENT_AR: Record<string, string> = {
 };
 
 export default function FinancePage() {
+  const [forbidden, setForbidden] = useState(false);
   const [settlements, setSettlements] = useState<SettlementRow[]>([]);
   const [integrity, setIntegrity] = useState<{ balanced: boolean; debitMinor: number; creditMinor: number } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    void apiFetch<SettlementRow[]>("/admin/settlements").then(setSettlements).catch(() => setSettlements([]));
+    void apiFetch<SettlementRow[]>("/admin/settlements")
+      .then(setSettlements)
+      .catch((e) => {
+        if ((e as { status?: number }).status === 403) setForbidden(true);
+        setSettlements([]);
+      });
     void apiFetch<typeof integrity>("/admin/finance/integrity").then(setIntegrity).catch(() => setIntegrity(null));
   }, []);
   useEffect(load, [load]);
@@ -45,6 +52,7 @@ export default function FinancePage() {
     }
   }
 
+  if (forbidden) return <NoAccess title="صلاحيات" />;
   return (
     <Shell title="المالية">
       {integrity ? (

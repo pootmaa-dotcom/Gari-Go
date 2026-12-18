@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { clearSessionCookies, setSessionCookies } from "../../common/cookies";
 import { CurrentUser, Public, type AuthUser } from "../../common/context";
@@ -48,6 +48,13 @@ export class AuthController {
   @Get("me/addresses")
   addresses(@CurrentUser() user: AuthUser) {
     return this.auth.addresses(user.userId);
+  }
+
+  /** Without an address a customer cannot check out at all, so this is not optional. */
+  @Post("me/addresses")
+  @HttpCode(201)
+  createAddress(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    return this.auth.createAddress(user.userId, body);
   }
 
   @Get("me")

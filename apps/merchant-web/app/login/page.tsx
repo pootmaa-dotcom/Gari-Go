@@ -6,7 +6,7 @@ import { API_URL, saveSession } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [phone, setPhone] = useState("+201000000001");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

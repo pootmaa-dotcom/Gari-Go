@@ -3,8 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { LEVEL_AR, type AdminGovernorateRow, type AdminUnitRow } from "@/lib/geo";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 export default function GeoPage() {
+  const [forbidden, setForbidden] = useState(false);
   const [rows, setRows] = useState<AdminGovernorateRow[]>([]);
   const [openCode, setOpenCode] = useState<number | null>(19);
   const [busy, setBusy] = useState(false);
@@ -93,6 +95,7 @@ export default function GeoPage() {
   const markazList = () => current?.units.filter((u) => u.level !== "NEIGHBORHOOD") ?? [];
   const childrenOf = (parentId: string) => current?.units.filter((u) => u.parentId === parentId) ?? [];
 
+  if (forbidden) return <NoAccess title="صلاحيات" />;
   return (
     <Shell title="المحافظات والمناطق">
       <h3 className="mb-2 text-sm font-bold">المحافظات ({rows.length})</h3>

@@ -1,3 +1,4 @@
+import { arabicError } from "@gari-go/ui-web";
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
 const KEY = "gari-go.admin.session";
@@ -58,7 +59,10 @@ export async function apiFetch<T>(path: string, options: { method?: string; body
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const message = Array.isArray(data?.message) ? data.message.join(", ") : (data?.message ?? `HTTP ${res.status}`);
-    throw new Error(String(message));
+    const error = new Error(arabicError(String(message), res.status)) as Error & { status?: number };
+    // the status matters: "forbidden" must not look like "nothing here"
+    error.status = res.status;
+    throw error;
   }
   return data as T;
 }

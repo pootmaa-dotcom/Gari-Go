@@ -7,10 +7,14 @@ import { BottomNav } from "@/components/bottom-nav";
 export default function AccountPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [phone, setPhone] = useState("+201200000001");
+  const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [addresses, setAddresses] = useState<AddressRow[]>([]);
+  const [areas, setAreas] = useState<{ id: string; name: string }[]>([]);
+  const [addressForm, setAddressForm] = useState({ open: false, areaId: "", street: "", building: "", label: "", phone: "" });
+  const [addressError, setAddressError] = useState<string | null>(null);
+  const [addressBusy, setAddressBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -23,6 +27,45 @@ export default function AccountPage() {
         .catch(() => setAddresses([]));
     }
   }, []);
+
+  useEffect(() => {
+    void apiFetch<{ locations: Array<{ nameAr: string; units: Array<{ id: string; nameAr: string; children: Array<{ id: string; nameAr: string }> }> }> }>("/geo/locations")
+      .then((data) => {
+        const flat: { id: string; name: string }[] = [];
+        for (const gov of data.locations) {
+          for (const unit of gov.units) {
+            if (unit.children.length === 0) flat.push({ id: unit.id, name: `${gov.nameAr} · ${unit.nameAr}` });
+            for (const child of unit.children) flat.push({ id: child.id, name: `${gov.nameAr} · ${unit.nameAr} · ${child.nameAr}` });
+          }
+        }
+        setAreas(flat);
+      })
+      .catch(() => setAreas([]));
+  }, []);
+
+  async function addAddress(event: React.FormEvent) {
+    event.preventDefault();
+    setAddressBusy(true);
+    setAddressError(null);
+    try {
+      await apiFetch("/auth/me/addresses", {
+        method: "POST",
+        body: {
+          adminUnitId: addressForm.areaId,
+          street: addressForm.street,
+          building: addressForm.building || undefined,
+          label: addressForm.label || undefined,
+          phone: addressForm.phone || undefined,
+        },
+      });
+      setAddressForm({ open: false, areaId: "", street: "", building: "", label: "", phone: "" });
+      setAddresses(await apiFetch<AddressRow[]>("/auth/me/addresses"));
+    } catch (e) {
+      setAddressError(e instanceof Error ? e.message : "تعذر إضافة العنوان");
+    } finally {
+      setAddressBusy(false);
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -102,7 +145,65 @@ export default function AccountPage() {
         </p>
       </div>
 
-      <h2 className="mb-2 mt-5 text-sm font-bold">عناويني</h2>
+      <div className="mb-2 mt-5 flex items-center justify-between">
+        <h2 className="text-sm font-bold">عناويني</h2>
+        <button
+          onClick={() => setAddressForm({ ...addressForm, open: !addressForm.open })}
+          className="rounded-xl bg-brand-500 px-3 py-1.5 text-[11px] font-bold text-ink-900"
+        >
+          {addressForm.open ? "إلغاء" : "إضافة عنوان"}
+        </button>
+      </div>
+
+      {addressForm.open ? (
+        <form onSubmit={addAddress} className="mb-3 space-y-2 rounded-2xl bg-white p-3 shadow-card">
+          <select
+            value={addressForm.areaId}
+            onChange={(e) => setAddressForm({ ...addressForm, areaId: e.target.value })}
+            className="h-11 w-full rounded-xl border border-ink-300 bg-white px-3 text-sm"
+            required
+          >
+            <option value="">اختر المنطقة</option>
+            {areas.map((area) => (
+              <option key={area.id} value={area.id}>{area.name}</option>
+            ))}
+          </select>
+          <input
+            value={addressForm.street}
+            onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })}
+            placeholder="الشارع"
+            className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm"
+            required
+          />
+          <input
+            value={addressForm.building}
+            onChange={(e) => setAddressForm({ ...addressForm, building: e.target.value })}
+            placeholder="رقم العمارة (اختياري)"
+            className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm"
+          />
+          <input
+            value={addressForm.label}
+            onChange={(e) => setAddressForm({ ...addressForm, label: e.target.value })}
+            placeholder="اسم العنوان، مثل المنزل (اختياري)"
+            className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm"
+          />
+          <input
+            value={addressForm.phone}
+            onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
+            placeholder="رقم للتواصل (اختياري)"
+            inputMode="tel"
+            className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm"
+          />
+          {addressError ? <p className="text-xs font-bold text-danger">{addressError}</p> : null}
+          <button
+            type="submit"
+            disabled={addressBusy}
+            className="h-11 w-full rounded-xl bg-brand-500 text-sm font-bold text-ink-900 disabled:bg-ink-200 disabled:text-ink-500"
+          >
+            {addressBusy ? "…" : "حفظ العنوان"}
+          </button>
+        </form>
+      ) : null}
       {addresses.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-ink-300 p-4 text-xs text-ink-500">لا يوجد عنوان محفوظ</p>
       ) : (

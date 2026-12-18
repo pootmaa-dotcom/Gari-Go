@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 type FeeRule = {
   id: string;
@@ -45,6 +46,7 @@ const SCOPE_AR: Record<string, string> = {
 };
 
 export default function FeesPage() {
+  const [forbidden, setForbidden] = useState(false);
   const [kinds, setKinds] = useState<FeeKindRow[]>([]);
   const [kind, setKind] = useState("TAX");
   const [rate, setRate] = useState("");
@@ -99,6 +101,7 @@ export default function FeesPage() {
 
   const unconfigured = kinds.filter((row) => !row.configured).length;
 
+  if (forbidden) return <NoAccess title="صلاحيات" />;
   return (
     <Shell title="الرسوم والضرائب">
       <p className="mb-3 rounded-2xl bg-white p-3 text-[11px] leading-5 text-ink-600 shadow-card">

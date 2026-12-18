@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, NotFoundException, ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { AuditService } from "../../common/audit.service";
 import { PrismaService } from "../../common/prisma.service";
 import { hashPassword, TokenService, verifyPassword } from "../../common/tokens";
@@ -160,6 +160,59 @@ export class AuthService {
   }
 
   /** Addresses belong to the customer, so they are read in customer scope. */
+  /**
+   * A customer's delivery address. The area is validated against the geography
+   * table, and the first address a customer adds becomes their default, because
+   * checkout needs one and an address nobody can order to is not much use.
+   */
+  async createAddress(userId: string, input: Record<string, unknown>) {
+    const adminUnitId = requireString(input.adminUnitId, "adminUnitId", { max: 40 });
+    const street = requireString(input.street, "street", { min: 2, max: 200 });
+    const label = input.label === undefined || input.label === null || input.label === ""
+      ? "المنزل"
+      : requireString(input.label, "label", { max: 60 });
+    const building = input.building === undefined || input.building === null || input.building === ""
+      ? null
+      : requireString(input.building, "building", { max: 40 });
+    const floor = input.floor === undefined || input.floor === null || input.floor === ""
+      ? null
+      : requireString(input.floor, "floor", { max: 20 });
+    const apartment = input.apartment === undefined || input.apartment === null || input.apartment === ""
+      ? null
+      : requireString(input.apartment, "apartment", { max: 20 });
+    const landmark = input.landmark === undefined || input.landmark === null || input.landmark === ""
+      ? null
+      : requireString(input.landmark, "landmark", { max: 200 });
+
+    const customer = await this.prisma.runAsPlatform((tx) => tx.user.findUnique({ where: { id: userId } }));
+    if (!customer) throw new NotFoundException("customer not found");
+    const phone = input.phone === undefined || input.phone === null || input.phone === ""
+      ? customer.phone
+      : requireEgyptianPhone(input.phone);
+
+    const unit = await this.prisma.runAsPlatform((tx) => tx.adminUnit.findUnique({ where: { id: adminUnitId } }));
+    if (!unit || unit.archivedAt) throw new BadRequestException("that area is not available for delivery");
+
+    const created = await this.prisma.runAsCustomer(userId, async (tx) => {
+      const existing = await tx.address.count({ where: { customerId: userId } });
+      return tx.address.create({
+        data: {
+          customerId: userId,
+          adminUnitId,
+          label,
+          street,
+          building,
+          floor,
+          apartment,
+          landmark,
+          phone,
+          isDefault: existing === 0,
+        },
+      });
+    });
+    return { id: created.id, label: created.label, street: created.street, isDefault: created.isDefault };
+  }
+
   async addresses(userId: string) {
     const rows = await this.prisma.runAsCustomer(userId, (tx) =>
       tx.address.findMany({

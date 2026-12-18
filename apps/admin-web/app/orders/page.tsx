@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Ltr, Price } from "@gari-go/ui-web";
 import { PAYMENT_AR, STATUS_AR, apiFetch, type AdminOrder } from "@/lib/api";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 const STATUSES = [
   "AWAITING_MERCHANT",
@@ -15,6 +16,7 @@ const STATUSES = [
 ];
 
 export default function OrdersPage() {
+  const [forbidden, setForbidden] = useState(false);
   const [rows, setRows] = useState<AdminOrder[]>([]);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -36,6 +38,7 @@ export default function OrdersPage() {
     }
   }
 
+  if (forbidden) return <NoAccess title="صلاحيات" />;
   return (
     <Shell title="كل الطلبات">
       <select

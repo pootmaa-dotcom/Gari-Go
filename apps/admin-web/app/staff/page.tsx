@@ -4,6 +4,7 @@ import { Ltr } from "@gari-go/ui-web";
 import { apiFetch } from "@/lib/api";
 import { PERMISSION_LABEL_AR } from "@/lib/permissions";
 import { Shell } from "@/components/shell";
+import { NoAccess } from "@/components/no-access";
 
 interface StaffRow {
   id: string;
@@ -24,6 +25,7 @@ interface RoleRow {
 }
 
 export default function StaffPage() {
+  const [forbidden, setForbidden] = useState(false);
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [open, setOpen] = useState(false);
@@ -32,7 +34,12 @@ export default function StaffPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    void apiFetch<StaffRow[]>("/admin/staff").then(setRows).catch(() => setRows([]));
+    void apiFetch<StaffRow[]>("/admin/staff")
+      .then(setRows)
+      .catch((e) => {
+        if ((e as { status?: number }).status === 403) setForbidden(true);
+        setRows([]);
+      });
     void apiFetch<RoleRow[]>("/admin/roles").then((data) => {
       setRoles(data);
       setForm((current) => ({ ...current, roleId: current.roleId || (data[0]?.id ?? "") }));
