@@ -79,12 +79,12 @@ export default function AccountPage() {
           {error ? <p className="text-sm text-danger">{error}</p> : null}
           <button
             disabled={busy}
-            className="h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300"
+            className="h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300"
           >
             {busy ? "…" : mode === "login" ? "دخول" : "إنشاء الحساب"}
           </button>
         </form>
-        <button onClick={() => setMode(mode === "login" ? "register" : "login")} className="mt-3 w-full text-xs text-brand-600 underline">
+        <button onClick={() => setMode(mode === "login" ? "register" : "login")} className="mt-3 w-full text-xs text-accent-700 underline">
           {mode === "login" ? "ليس لديك حساب؟ سجّل الآن" : "لديك حساب؟ سجّل الدخول"}
         </button>
         <BottomNav />
@@ -94,7 +94,7 @@ export default function AccountPage() {
 
   return (
     <main className="px-4 pt-6">
-      <div className="rounded-3xl bg-brand-600 p-5 text-white">
+      <div className="rounded-3xl bg-brand-600 p-5 text-ink-900">
         <p className="text-xs text-white/80">مرحبًا</p>
         <h1 className="text-xl font-black">{session.user.fullName}</h1>
         <p className="text-xs text-white/80">
@@ -110,7 +110,7 @@ export default function AccountPage() {
           {addresses.map((address) => (
             <li key={address.id} className="rounded-2xl border border-ink-100 p-3">
               <p className="text-sm font-bold">
-                {address.label} {address.isDefault ? <span className="text-[11px] text-brand-600">· افتراضي</span> : null}
+                {address.label} {address.isDefault ? <span className="text-[11px] text-accent-700">· افتراضي</span> : null}
               </p>
               <p className="text-xs text-ink-500">
                 {address.area.nameAr} — {address.street}

@@ -102,7 +102,7 @@ export default function RolesPage() {
             ))}
           </div>
           {message ? <p className="mt-2 text-[11px] text-ink-500">{message}</p> : null}
-          <button disabled={busy} onClick={save} className="mt-2 h-10 w-full rounded-xl bg-brand-600 text-xs font-bold text-white disabled:bg-ink-300">
+          <button disabled={busy} onClick={save} className="mt-2 h-10 w-full rounded-xl bg-brand-600 text-xs font-bold text-ink-900 disabled:bg-ink-300">
             {busy ? "…" : "حفظ الصلاحيات"}
           </button>
         </div>

@@ -102,7 +102,7 @@ export default function GeoPage() {
             key={g.code}
             onClick={() => setOpenCode(g.code)}
             className={`rounded-xl px-2.5 py-2 text-[11px] font-bold shadow-card ${
-              openCode === g.code ? "bg-brand-600 text-white" : g.isVisible ? "bg-white text-ink-900" : "bg-ink-100 text-ink-500"
+              openCode === g.code ? "bg-brand-600 text-ink-900" : g.isVisible ? "bg-white text-ink-900" : "bg-ink-100 text-ink-500"
             }`}
           >
             {g.nameAr}
@@ -129,7 +129,7 @@ export default function GeoPage() {
               <button
                 disabled={busy}
                 onClick={() => toggleGovernorate(current.code, { isOpen: !current.isOpen })}
-                className={`h-9 flex-1 rounded-xl text-[11px] font-bold ${current.isOpen ? "bg-brand-50 text-brand-700" : "bg-danger/10 text-danger"}`}
+                className={`h-9 flex-1 rounded-xl text-[11px] font-bold ${current.isOpen ? "bg-accent-50 text-accent-700" : "bg-danger/10 text-danger"}`}
               >
                 {current.isOpen ? "مفتوحة للطلب" : "مقفولة"}
               </button>
@@ -159,7 +159,7 @@ export default function GeoPage() {
                   <button disabled={busy} onClick={() => toggleUnit(markaz, { isVisible: !markaz.isVisible })} className={`h-7 rounded-lg px-2 text-[10px] font-bold ${markaz.isVisible ? "bg-success/10 text-success" : "bg-ink-100 text-ink-500"}`}>
                     {markaz.isVisible ? "ظاهر" : "مخفي"}
                   </button>
-                  <button disabled={busy} onClick={() => toggleUnit(markaz, { isOpen: !markaz.isOpen })} className={`h-7 rounded-lg px-2 text-[10px] font-bold ${markaz.isOpen ? "bg-brand-50 text-brand-700" : "bg-danger/10 text-danger"}`}>
+                  <button disabled={busy} onClick={() => toggleUnit(markaz, { isOpen: !markaz.isOpen })} className={`h-7 rounded-lg px-2 text-[10px] font-bold ${markaz.isOpen ? "bg-accent-50 text-accent-700" : "bg-danger/10 text-danger"}`}>
                     {markaz.isOpen ? "مفتوح" : "مقفول"}
                   </button>
                   <button disabled={busy} onClick={() => move(markaz, -1)} className="h-7 rounded-lg bg-ink-100 px-2 text-[10px] font-bold">↑</button>
@@ -188,7 +188,7 @@ export default function GeoPage() {
                         <button disabled={busy} onClick={() => toggleUnit(unit, { isVisible: !unit.isVisible })} className={`rounded px-1.5 text-[10px] font-bold ${unit.isVisible ? "text-success" : "text-ink-500"}`}>
                           {unit.isVisible ? "ظاهر" : "مخفي"}
                         </button>
-                        <button disabled={busy} onClick={() => toggleUnit(unit, { isOpen: !unit.isOpen })} className={`rounded px-1.5 text-[10px] font-bold ${unit.isOpen ? "text-brand-700" : "text-danger"}`}>
+                        <button disabled={busy} onClick={() => toggleUnit(unit, { isOpen: !unit.isOpen })} className={`rounded px-1.5 text-[10px] font-bold ${unit.isOpen ? "text-accent-700" : "text-danger"}`}>
                           {unit.isOpen ? "مفتوح" : "مقفول"}
                         </button>
                       </span>
@@ -218,7 +218,7 @@ export default function GeoPage() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
               />
-              <button disabled={busy} onClick={addUnit} className="h-9 rounded-lg bg-brand-600 px-3 text-xs font-bold text-white disabled:bg-ink-300">
+              <button disabled={busy} onClick={addUnit} className="h-9 rounded-lg bg-brand-600 px-3 text-xs font-bold text-ink-900 disabled:bg-ink-300">
                 إضافة
               </button>
             </div>

@@ -95,7 +95,7 @@ export default function CheckoutPage() {
       <main className="px-4 pt-6">
         <h1 className="mb-2 text-xl font-extrabold">تأكيد الطلب</h1>
         <p className="mb-4 text-sm text-ink-500">سجّل الدخول أو أنشئ حسابًا لإتمام الطلب.</p>
-        <Link href="/account" className="flex h-12 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white">
+        <Link href="/account" className="flex h-12 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-ink-900">
           تسجيل الدخول
         </Link>
         <BottomNav />
@@ -132,7 +132,7 @@ export default function CheckoutPage() {
 
       <h2 className="mb-2 mt-5 text-sm font-bold">طريقة الدفع</h2>
       <div className="rounded-2xl border border-brand-500 bg-brand-50 p-3">
-        <p className="text-sm font-bold text-brand-700">الدفع عند الاستلام</p>
+        <p className="text-sm font-bold text-accent-700">الدفع عند الاستلام</p>
         <p className="text-xs text-ink-500">جهّز المبلغ نقدًا للمندوب</p>
       </div>
       <div className="mt-2 rounded-2xl border border-ink-100 p-3 opacity-60">
@@ -201,7 +201,7 @@ export default function CheckoutPage() {
       <button
         onClick={placeOrder}
         disabled={busy || !addressId || !cart}
-        className="mt-4 flex h-12 w-full items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300"
+        className="mt-4 flex h-12 w-full items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300"
       >
         {busy ? "جاري التأكيد…" : "تأكيد الطلب — دفع عند الاستلام"}
       </button>

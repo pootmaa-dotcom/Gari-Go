@@ -86,7 +86,7 @@ export default function OrderPage() {
 
   return (
     <main className="px-4 pt-6">
-      <div className="rounded-3xl bg-brand-600 p-5 text-white">
+      <div className="rounded-3xl bg-ink-900 p-5 text-white">
         <p className="text-xs text-white/80">رقم الطلب</p>
         <h1 className="text-xl font-black">{order.code}</h1>
         <p className="mt-1 text-sm">{STATUS_AR[order.status] ?? order.status}</p>
@@ -102,7 +102,7 @@ export default function OrderPage() {
               <li key={step} className="flex items-center gap-3">
                 <span
                   className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
-                    done ? "bg-brand-600 text-white" : "bg-ink-100 text-ink-500"
+                    done ? "bg-brand-600 text-ink-900" : "bg-ink-100 text-ink-500"
                   }`}
                 >
                   {done ? "✓" : index + 1}
@@ -118,9 +118,9 @@ export default function OrderPage() {
 
       {order.driver ? (
         <section className="mt-5 rounded-2xl border border-brand-100 bg-brand-50 p-4">
-          <h2 className="text-sm font-bold text-brand-700">المندوب</h2>
+          <h2 className="text-sm font-bold text-accent-700">المندوب</h2>
           <p className="mt-1 text-sm font-bold text-ink-900">{order.driver.fullName}</p>
-          <a href={`tel:${order.driver.phone}`} className="mt-0.5 block text-xs font-semibold text-brand-700">
+          <a href={`tel:${order.driver.phone}`} className="mt-0.5 block text-xs font-semibold text-accent-700">
             <Ltr>{order.driver.phone}</Ltr>
           </a>
           <p className="mt-1 text-[11px] text-ink-500">
@@ -162,7 +162,7 @@ export default function OrderPage() {
         </div>
       </section>
 
-      <Link href="/orders" className="mt-5 block text-center text-sm font-semibold text-brand-600">
+      <Link href="/orders" className="mt-5 block text-center text-sm font-semibold text-accent-700">
         كل طلباتي
       </Link>
       <BottomNav />

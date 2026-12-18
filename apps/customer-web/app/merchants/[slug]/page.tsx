@@ -26,7 +26,7 @@ export default async function MerchantPage({ params }: { params: Promise<{ slug:
 
   return (
     <main>
-      <header className="bg-brand-600 px-5 pb-6 pt-6 text-white">
+      <header className="bg-brand-600 px-5 pb-6 pt-6 text-ink-900">
         <p className="text-xs text-white/80">متجر</p>
         <h1 className="text-2xl font-black">{store.nameAr}</h1>
         <p className="text-xs text-white/80">{store.nameEn}</p>

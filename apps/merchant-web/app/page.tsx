@@ -5,9 +5,9 @@ import { PAYMENT_AR, STATUS_AR, apiFetch, type Balance, type MerchantOrder } fro
 import { Shell } from "@/components/shell";
 
 const NEXT_ACTION: Record<string, { label: string; next: string; tone: string }> = {
-  AWAITING_MERCHANT: { label: "قبول الطلب", next: "CONFIRMED", tone: "bg-brand-600 text-white" },
-  CONFIRMED: { label: "ابدأ التحضير", next: "PREPARING", tone: "bg-brand-600 text-white" },
-  PREPARING: { label: "جاهز للمندوب", next: "READY_FOR_PICKUP", tone: "bg-brand-600 text-white" },
+  AWAITING_MERCHANT: { label: "قبول الطلب", next: "CONFIRMED", tone: "bg-brand-600 text-ink-900" },
+  CONFIRMED: { label: "ابدأ التحضير", next: "PREPARING", tone: "bg-brand-600 text-ink-900" },
+  PREPARING: { label: "جاهز للمندوب", next: "READY_FOR_PICKUP", tone: "bg-brand-600 text-ink-900" },
   READY_FOR_PICKUP: { label: "خرج مع المندوب", next: "OUT_FOR_DELIVERY", tone: "bg-ink-900 text-white" },
   OUT_FOR_DELIVERY: { label: "تم التسليم", next: "DELIVERED", tone: "bg-success text-white" },
 };
@@ -64,7 +64,7 @@ export default function DashboardPage() {
               <div key={order.id} className="rounded-2xl bg-white p-3 shadow-card">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-bold">{order.code}</p>
-                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">
+                  <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-bold text-accent-700">
                     {STATUS_AR[order.status] ?? order.status}
                   </span>
                 </div>

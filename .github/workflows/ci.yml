@@ -24,7 +24,10 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL: postgresql://gari_app@127.0.0.1:5432/gari_go?schema=public
+      # The API connects as a non-superuser role, because the database owner
+      # bypasses row level security and the isolation tests would pass for the
+      # wrong reason. The role is created in its own step below.
+      DATABASE_URL: postgresql://gari_app:gari_dev_only@127.0.0.1:5432/gari_go?schema=public
       DATABASE_URL_MIGRATE: postgresql://postgres:postgres@127.0.0.1:5432/gari_go?schema=public
       JWT_ACCESS_SECRET: ci-access-secret
       JWT_REFRESH_SECRET: ci-refresh-secret
@@ -32,27 +35,58 @@ jobs:
       KASHIER_WEBHOOK_SECRET: ci-webhook-secret
       API_PORT: 4000
       API_GLOBAL_PREFIX: api/v1
+      WEB_ORIGIN: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003
+      # card checkout stays off; the suite starts its own second instance with it
+      # off to prove both sides, and places many orders in seconds
+      PAYMENTS_CARD_ENABLED: "true"
+      THROTTLE_ORDER_MAX_PER_MINUTE: "200"
 
     steps:
       - uses: actions/checkout@v4
+
       - uses: pnpm/action-setup@v4
         with:
           version: 9
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @gari-go/shared build
-      - run: pnpm --filter @gari-go/api build
 
-      - name: Migrate and seed
+      - name: Create the non-superuser database role
         run: |
-          cd packages/db
-          npx prisma migrate deploy
-          npx tsx prisma/seed.ts
+          # Same grants as infra/postgres-init.sql, which docker-compose uses.
+          psql "postgresql://postgres:postgres@127.0.0.1:5432/gari_go" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE gari_app LOGIN PASSWORD 'gari_dev_only' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+          GRANT USAGE ON SCHEMA public TO gari_app;
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO gari_app;
+          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO gari_app;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO gari_app;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO gari_app;
+          SQL
 
-      - name: Start API and smoke test
+      - name: Build
         run: |
-          ./scripts/verify.sh
+          pnpm --filter @gari-go/shared build
+          pnpm --filter @gari-go/api build
+
+      - name: Migrate, seed, start the API and run the suite
+        # scripts/verify.sh is the single entry point: it resets the database,
+        # migrates, seeds, builds, starts the API, runs scripts/smoke.mjs and
+        # leaves the database on a clean seed. Running it here is what makes a
+        # green CI mean what a green local run means.
+        run: ./scripts/verify.sh
+
+      - name: Upload the API log when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-log
+          path: |
+            /tmp/api.log
+            /tmp/api-off.log
+          if-no-files-found: ignore

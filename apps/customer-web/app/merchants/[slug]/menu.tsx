@@ -35,7 +35,7 @@ export function Menu({ store }: { store: Storefront }) {
       <div className="space-y-2.5">
         {store.products.map((product) => (
           <div key={product.id} className="flex items-center gap-3 rounded-2xl border border-ink-100 p-3">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-sand-100 text-brand-600">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-sand-100 text-accent-700">
               <Icon name="plate" size={26} />
             </div>
             <div className="min-w-0 flex-1">
@@ -55,7 +55,7 @@ export function Menu({ store }: { store: Storefront }) {
                 setAdded(product.id);
                 setTimeout(() => setAdded(null), 1200);
               }}
-              className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:bg-ink-300"
+              className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-ink-900 disabled:bg-ink-300"
             >
               {orderingBlocked
                 ? "مقفول"

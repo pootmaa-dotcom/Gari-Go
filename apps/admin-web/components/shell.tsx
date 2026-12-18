@@ -75,7 +75,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
               href={tab.href}
               data-active={active ? "true" : "false"}
               className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold ${
-                active ? "bg-brand-600 text-white" : "bg-ink-100 text-ink-700"
+                active ? "bg-brand-600 text-ink-900" : "bg-ink-100 text-ink-700"
               }`}
             >
               {tab.label}

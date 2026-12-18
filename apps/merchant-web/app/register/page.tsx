@@ -66,7 +66,7 @@ export default function RegisterPage() {
             </li>
           ))}
         </ul>
-        <Link href="/login" className="mt-5 flex h-12 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white">
+        <Link href="/login" className="mt-5 flex h-12 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-ink-900">
           متابعة
         </Link>
       </main>
@@ -146,7 +146,7 @@ export default function RegisterPage() {
           <button
             disabled={busy || name.trim().length === 0 || phone.trim().length === 0 || !governorateCode}
             onClick={submit}
-            className="w-full rounded-xl bg-brand-600 py-2 text-sm font-bold text-white disabled:opacity-50"
+            className="w-full rounded-xl bg-brand-600 py-2 text-sm font-bold text-ink-900 disabled:opacity-50"
           >
             إرسال الطلب
           </button>

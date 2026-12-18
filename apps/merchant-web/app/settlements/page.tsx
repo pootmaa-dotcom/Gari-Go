@@ -81,7 +81,7 @@ export default function SettlementsPage() {
         </div>
       ) : null}
 
-      <button disabled={busy} onClick={request} className="mb-3 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300">
+      <button disabled={busy} onClick={request} className="mb-3 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300">
         {busy ? "…" : "طلب تسوية آخر 30 يوم"}
       </button>
       {message ? <p className="mb-3 text-xs text-ink-500">{message}</p> : null}
@@ -95,7 +95,7 @@ export default function SettlementsPage() {
             <div key={row.id} className="rounded-2xl bg-white p-3 shadow-card">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-bold">{row.code}</p>
-                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">
+                <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-bold text-accent-700">
                   {STATUS_AR[row.status] ?? row.status}
                 </span>
               </div>

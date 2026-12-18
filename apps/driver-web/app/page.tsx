@@ -100,7 +100,7 @@ export default function DeliveriesPage() {
                 <p className="text-sm font-bold">{delivery.code}</p>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    delivery.status === "PICKED_UP" ? "bg-brand-50 text-brand-700" : "bg-ink-100 text-ink-600"
+                    delivery.status === "PICKED_UP" ? "bg-accent-50 text-accent-700" : "bg-ink-100 text-ink-600"
                   }`}
                 >
                   {delivery.status === "PICKED_UP" ? "معك" : "بانتظار الاستلام"}
@@ -110,7 +110,7 @@ export default function DeliveriesPage() {
               {delivery.note ? (
                 <p className="mt-1 rounded-lg bg-sand-50 px-2 py-1 text-[11px] text-ink-700">ملاحظة العميل: {delivery.note}</p>
               ) : null}
-              <a href={`tel:${delivery.customerPhone}`} className="mt-0.5 block text-[11px] text-brand-700">
+              <a href={`tel:${delivery.customerPhone}`} className="mt-0.5 block text-[11px] text-accent-700">
                 <Ltr>{delivery.customerPhone}</Ltr>
               </a>
               <div className="mt-2 flex items-center justify-between rounded-xl bg-ink-100 px-3 py-2">
@@ -126,7 +126,7 @@ export default function DeliveriesPage() {
               <button
                 onClick={() => advance(delivery, delivery.status === "ASSIGNED" ? "pickup" : "deliver")}
                 disabled={busy === delivery.orderId}
-                className="mt-2 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-brand-300"
+                className="mt-2 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-brand-300"
               >
                 {busy === delivery.orderId ? "…" : delivery.status === "ASSIGNED" ? "استلمت الطلب" : "تم التسليم"}
               </button>

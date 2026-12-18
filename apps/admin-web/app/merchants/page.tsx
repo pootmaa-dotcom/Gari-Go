@@ -55,7 +55,7 @@ export default function MerchantsPage() {
                 <button
                   disabled={busy === merchant.id}
                   onClick={() => setStatus(merchant.id, "ACTIVE")}
-                  className="h-8 flex-1 rounded-lg bg-brand-600 text-[11px] font-bold text-white disabled:opacity-60"
+                  className="h-8 flex-1 rounded-lg bg-brand-600 text-[11px] font-bold text-ink-900 disabled:opacity-60"
                 >
                   تفعيل
                 </button>

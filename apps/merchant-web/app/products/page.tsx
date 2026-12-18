@@ -80,7 +80,7 @@ export default function ProductsPage() {
           setDraft({ ...EMPTY });
           setPhoto(null);
         }}
-        className="mb-3 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white"
+        className="mb-3 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900"
       >
         + منتج جديد
       </button>
@@ -88,7 +88,7 @@ export default function ProductsPage() {
       <div className="space-y-2">
         {products.map((product) => (
           <div key={product.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-card">
-            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-sand-100 text-brand-600">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-sand-100 text-accent-700">
               <Icon name="plate" size={22} />
             </div>
             <div className="min-w-0 flex-1">
@@ -153,7 +153,7 @@ export default function ProductsPage() {
               </div>
 
               {error ? <p className="text-sm text-danger">{error}</p> : null}
-              <button disabled={busy} onClick={save} className="h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300">
+              <button disabled={busy} onClick={save} className="h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300">
                 {busy ? "جاري الحفظ…" : "حفظ"}
               </button>
             </div>

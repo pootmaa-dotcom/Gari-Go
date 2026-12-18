@@ -71,7 +71,7 @@ export default function FinancePage() {
             <div key={row.id} className="rounded-2xl bg-white p-3 shadow-card">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-bold">{row.merchant}</p>
-                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">
+                <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-bold text-accent-700">
                   {SETTLEMENT_AR[row.status] ?? row.status}
                 </span>
               </div>
@@ -80,7 +80,7 @@ export default function FinancePage() {
                 <Price minor={row.netMinor} locale="ar" />
               </div>
               {row.status === "PENDING_APPROVAL" ? (
-                <button disabled={busy} onClick={() => approve(row.id)} className="mt-2 h-8 w-full rounded-lg bg-brand-600 text-[11px] font-bold text-white disabled:opacity-60">
+                <button disabled={busy} onClick={() => approve(row.id)} className="mt-2 h-8 w-full rounded-lg bg-brand-600 text-[11px] font-bold text-ink-900 disabled:opacity-60">
                   اعتماد التسوية
                 </button>
               ) : null}

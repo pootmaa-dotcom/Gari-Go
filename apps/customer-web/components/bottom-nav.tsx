@@ -26,13 +26,13 @@ export function BottomNav() {
               <Link
                 href={item.href}
                 className={`relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold ${
-                  active ? "text-brand-600" : "text-ink-500"
+                  active ? "text-accent-700" : "text-ink-500"
                 }`}
               >
                 <Icon name={item.icon} size={20} />
                 {item.label}
                 {item.href === "/cart" && count > 0 ? (
-                  <span className="absolute -top-0.5 left-1/2 translate-x-3 rounded-full bg-brand-600 px-1.5 text-[10px] text-white">
+                  <span className="absolute -top-0.5 left-1/2 translate-x-3 rounded-full bg-brand-600 px-1.5 text-[10px] text-ink-900">
                     {count}
                   </span>
                 ) : null}

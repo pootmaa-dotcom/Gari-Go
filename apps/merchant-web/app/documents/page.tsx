@@ -21,7 +21,7 @@ type Document = {
 
 const STATUS_AR: Record<Document["status"], { label: string; className: string }> = {
   MISSING: { label: "لم يُرسل", className: "bg-danger/10 text-danger" },
-  PENDING: { label: "قيد المراجعة", className: "bg-brand-50 text-brand-700" },
+  PENDING: { label: "قيد المراجعة", className: "bg-accent-50 text-accent-700" },
   APPROVED: { label: "مقبول", className: "bg-success/10 text-success" },
   REJECTED: { label: "مرفوض", className: "bg-danger/10 text-danger" },
 };
@@ -159,13 +159,13 @@ export default function DocumentsPage() {
                         const file = event.target.files?.[0];
                         if (file) void upload(document.field, file);
                       }}
-                      className="w-full rounded-xl bg-ink-100 px-3 py-2 text-[11px] file:mr-2 file:rounded-lg file:border-0 file:bg-brand-600 file:px-2 file:py-1 file:text-white"
+                      className="w-full rounded-xl bg-ink-100 px-3 py-2 text-[11px] file:mr-2 file:rounded-lg file:border-0 file:bg-brand-600 file:px-2 file:py-1 file:text-ink-900"
                     />
                   </label>
                   <button
                     disabled={busy === document.field || (draft.value === "" && draft.url === "")}
                     onClick={() => submit(document.field)}
-                    className="w-full rounded-xl bg-brand-600 py-2 text-xs font-bold text-white disabled:opacity-50"
+                    className="w-full rounded-xl bg-brand-600 py-2 text-xs font-bold text-ink-900 disabled:opacity-50"
                   >
                     {document.status === "PENDING" ? "تحديث الإرسال" : "إرسال للمراجعة"}
                   </button>

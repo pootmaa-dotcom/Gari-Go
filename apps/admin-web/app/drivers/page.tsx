@@ -181,7 +181,7 @@ export default function DriversPage() {
           <button
             onClick={createDriver}
             disabled={busy === "create" || !fullName || !phone || !password}
-            className="h-10 w-full rounded-xl bg-brand-600 text-xs font-bold text-white disabled:bg-brand-300"
+            className="h-10 w-full rounded-xl bg-brand-600 text-xs font-bold text-ink-900 disabled:bg-brand-300"
           >
             إضافة المندوب
           </button>
@@ -220,7 +220,7 @@ export default function DriversPage() {
                 <button
                   onClick={() => cashIn(driver)}
                   disabled={busy === driver.id || driver.outstandingMinor <= 0}
-                  className="h-9 flex-1 rounded-xl bg-brand-600 text-[11px] font-bold text-white disabled:bg-brand-300"
+                  className="h-9 flex-1 rounded-xl bg-brand-600 text-[11px] font-bold text-ink-900 disabled:bg-brand-300"
                 >
                   استلام نقدية
                 </button>
@@ -245,7 +245,7 @@ export default function DriversPage() {
             <div key={order.id} className="rounded-2xl bg-white p-3 shadow-card">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-bold">{order.code}</p>
-                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">
+                <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-bold text-accent-700">
                   {STATUS_AR[order.status] ?? order.status}
                 </span>
               </div>
@@ -268,7 +268,7 @@ export default function DriversPage() {
                 <button
                   onClick={() => assign(order)}
                   disabled={busy === order.id || !picked[order.id]}
-                  className="h-9 rounded-xl bg-brand-600 px-4 text-[11px] font-bold text-white disabled:bg-brand-300"
+                  className="h-9 rounded-xl bg-brand-600 px-4 text-[11px] font-bold text-ink-900 disabled:bg-brand-300"
                 >
                   توزيع
                 </button>

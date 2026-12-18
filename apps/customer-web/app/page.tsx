@@ -29,7 +29,7 @@ export default async function HomePage() {
 
   return (
     <main>
-      <header className="bg-brand-600 px-5 pb-8 pt-6 text-white">
+      <header className="bg-ink-900 px-5 pb-8 pt-6 text-white">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-white/80">سوهاج · المنشأة</p>
@@ -52,7 +52,7 @@ export default async function HomePage() {
           ) : (
             categories.map((c) => (
               <div key={c.nameEn} className="min-w-[92px] rounded-2xl bg-sand-50 p-3 text-center">
-                <div className="mx-auto mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-brand-700">
+                <div className="mx-auto mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-accent-700">
                   <Icon name="basket" size={20} />
                 </div>
                 <p className="text-xs font-bold text-ink-900">{c.nameAr}</p>

@@ -15,7 +15,7 @@ export function LocationBanner() {
       <div className="px-4 pt-4">
         <Link
           href="/location"
-          className="flex items-center justify-between gap-2 rounded-2xl bg-brand-50 px-3 py-3 text-xs font-bold text-brand-700"
+          className="flex items-center justify-between gap-2 rounded-2xl bg-accent-50 px-3 py-3 text-xs font-bold text-accent-700"
         >
           <span className="min-w-0 break-words">اختر منطقتك لعرض المتاجر القريبة</span>
           <span aria-hidden>›</span>
@@ -46,7 +46,7 @@ export function LocationBanner() {
         className="flex items-center justify-between gap-2 rounded-2xl bg-sand-50 px-3 py-3 text-xs font-bold text-ink-700"
       >
         <span className="min-w-0 break-words">توصيل إلى: {area.location.pathNames.join(" · ")}</span>
-        <span className="shrink-0 text-brand-600">تغيير</span>
+        <span className="shrink-0 text-accent-700">تغيير</span>
       </Link>
     </div>
   );

@@ -324,6 +324,7 @@ KASHIER_WEBHOOK_SECRET=أي-نص-طويل-تجريبي
 | `docs/11-backup-and-security.md` | النسخ الاحتياطي، وحماية الحسابات، ورؤوس الأمان |
 | `docs/MOBILE-BUILD.md` | بناء تطبيقات الموبايل، وأين توقف |
 | `docs/PHASE-STATUS.md` | ما أُنجز، وما هو مفتوح، وما يحتاج قرارك |
+| `design-reference/` | صفحات التصميم الأصلية المكتوبة بخط اليد، وهي مصدر ألوان العلامة |
 
 حدّ الحزم: `@gari-go/shared` لا يستورد React ولا React Native، وما يحتاج `node:crypto`
 مثل التحقق من توقيع Kashier موجود في `@gari-go/shared/server`. واجهة الويب في

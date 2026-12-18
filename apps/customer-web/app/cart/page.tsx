@@ -17,7 +17,7 @@ export default function CartPage() {
         <div className="rounded-2xl border border-dashed border-ink-300 p-8 text-center">
           <p className="text-sm font-bold text-ink-900">السلة فاضية</p>
           <p className="mt-1 text-xs text-ink-500">اختر متجرًا وأضف منتجات</p>
-          <Link href="/" className="mt-4 inline-flex rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white">
+          <Link href="/" className="mt-4 inline-flex rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-ink-900">
             تصفح المتاجر
           </Link>
         </div>
@@ -40,7 +40,7 @@ export default function CartPage() {
                   <span className="w-6 text-center text-sm font-bold">{line.quantity}</span>
                   <button
                     onClick={() => setQuantity(line.productId, line.quantity + 1)}
-                    className="h-8 w-8 rounded-lg bg-brand-50 text-lg leading-none text-brand-700"
+                    className="h-8 w-8 rounded-lg bg-accent-50 text-lg leading-none text-accent-700"
                   >
                     +
                   </button>
@@ -59,7 +59,7 @@ export default function CartPage() {
 
           <Link
             href="/checkout"
-            className="mt-4 flex h-12 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-white"
+            className="mt-4 flex h-12 items-center justify-center rounded-2xl bg-brand-600 text-sm font-bold text-ink-900"
           >
             متابعة الطلب
           </Link>

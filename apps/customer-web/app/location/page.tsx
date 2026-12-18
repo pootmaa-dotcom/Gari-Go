@@ -77,7 +77,7 @@ export default function LocationPage() {
               setUnitId(null);
             }}
             className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-              governorate === row.code ? "bg-brand-600 text-white" : "bg-white text-ink-700 ring-1 ring-ink-100"
+              governorate === row.code ? "bg-brand-600 text-ink-900" : "bg-white text-ink-700 ring-1 ring-ink-100"
             }`}
           >
             {row.nameAr}
@@ -98,7 +98,7 @@ export default function LocationPage() {
                   setUnitId(null);
                 }}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                  markazId === unit.id ? "bg-brand-600 text-white" : "bg-white text-ink-700 ring-1 ring-ink-100"
+                  markazId === unit.id ? "bg-brand-600 text-ink-900" : "bg-white text-ink-700 ring-1 ring-ink-100"
                 }`}
               >
                 {unit.nameAr}
@@ -118,7 +118,7 @@ export default function LocationPage() {
                 key={unit.id}
                 onClick={() => setUnitId(unit.id)}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                  unitId === unit.id ? "bg-brand-600 text-white" : "bg-white text-ink-700 ring-1 ring-ink-100"
+                  unitId === unit.id ? "bg-brand-600 text-ink-900" : "bg-white text-ink-700 ring-1 ring-ink-100"
                 }`}
               >
                 {unit.nameAr}
@@ -132,7 +132,7 @@ export default function LocationPage() {
       <button
         onClick={confirm}
         disabled={!current || (!markaz && current.units.length > 0)}
-        className="mt-2 h-12 w-full rounded-2xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300"
+        className="mt-2 h-12 w-full rounded-2xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300"
       >
         تأكيد المنطقة
       </button>

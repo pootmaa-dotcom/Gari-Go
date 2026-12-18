@@ -67,7 +67,7 @@ export default function StaffPage() {
 
   return (
     <Shell title={`الموظفون (${rows.length})`}>
-      <button onClick={() => setOpen(true)} className="mb-3 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white">
+      <button onClick={() => setOpen(true)} className="mb-3 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900">
         + موظف جديد
       </button>
 
@@ -90,14 +90,14 @@ export default function StaffPage() {
                   {staff.isActive ? "نشط" : "موقوف"}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] font-semibold text-brand-700">{staff.roleNameAr}</p>
+              <p className="mt-1 text-[11px] font-semibold text-accent-700">{staff.roleNameAr}</p>
               <p className="mt-0.5 text-[10px] text-ink-500">
                 {staff.permissions.map((p) => PERMISSION_LABEL_AR[p] ?? p).join(" · ")}
               </p>
               <button
                 disabled={busy}
                 onClick={() => setActive(staff.id, !staff.isActive)}
-                className={`mt-2 h-8 w-full rounded-lg text-[11px] font-bold ${staff.isActive ? "border border-danger/40 text-danger" : "bg-brand-600 text-white"}`}
+                className={`mt-2 h-8 w-full rounded-lg text-[11px] font-bold ${staff.isActive ? "border border-danger/40 text-danger" : "bg-brand-600 text-ink-900"}`}
               >
                 {staff.isActive ? "إيقاف الحساب وإنهاء جلساته" : "إعادة التفعيل"}
               </button>
@@ -123,7 +123,7 @@ export default function StaffPage() {
                 ))}
               </select>
               {error ? <p className="text-sm text-danger">{error}</p> : null}
-              <button disabled={busy} onClick={create} className="h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300">
+              <button disabled={busy} onClick={create} className="h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300">
                 {busy ? "…" : "إنشاء الحساب"}
               </button>
             </div>

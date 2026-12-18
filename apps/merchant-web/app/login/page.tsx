@@ -39,7 +39,7 @@ export default function LoginPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-[480px] flex-col justify-center px-5">
       <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white">
+        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-ink-900">
           <Icon name="store" size={26} />
         </div>
         <h1 className="text-2xl font-black">جاري جو</h1>
@@ -49,7 +49,7 @@ export default function LoginPage() {
         <input className="h-12 w-full rounded-xl border border-ink-300 px-3 text-sm" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="رقم الموبايل" inputMode="tel" />
         <input className="h-12 w-full rounded-xl border border-ink-300 px-3 text-sm" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="كلمة السر" />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
-        <button disabled={busy} className="h-12 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300">
+        <button disabled={busy} className="h-12 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300">
           {busy ? "…" : "دخول"}
         </button>
       </form>

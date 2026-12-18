@@ -30,7 +30,7 @@ export default function OrdersPage() {
       {state === "guest" ? (
         <div className="rounded-2xl border border-dashed border-ink-300 p-8 text-center">
           <p className="text-sm font-bold">سجّل الدخول لعرض طلباتك</p>
-          <Link href="/account" className="mt-3 inline-flex rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white">
+          <Link href="/account" className="mt-3 inline-flex rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-ink-900">
             تسجيل الدخول
           </Link>
         </div>
@@ -45,7 +45,7 @@ export default function OrdersPage() {
               <Link href={`/orders/${order.id}`} className="block rounded-2xl border border-ink-100 p-3">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-bold">{order.code}</p>
-                  <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-700">
+                  <span className="rounded-full bg-accent-50 px-2.5 py-1 text-[11px] font-bold text-accent-700">
                     {STATUS_AR[order.status] ?? order.status}
                   </span>
                 </div>

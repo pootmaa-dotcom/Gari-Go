@@ -85,7 +85,7 @@ export default function SettingsPage() {
           />
         </div>
 
-        <button disabled={busy} onClick={save} className="h-12 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300">
+        <button disabled={busy} onClick={save} className="h-12 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300">
           {saved ? "تم الحفظ ✓" : busy ? "…" : "حفظ الإعدادات"}
         </button>
       </div>

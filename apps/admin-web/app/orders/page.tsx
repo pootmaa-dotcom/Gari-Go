@@ -56,7 +56,7 @@ export default function OrdersPage() {
           <div key={order.id} className="rounded-2xl bg-white p-3 shadow-card">
             <div className="flex items-center justify-between">
               <p className="text-sm font-bold">{order.code}</p>
-              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">
+              <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-bold text-accent-700">
                 {STATUS_AR[order.status] ?? order.status}
               </span>
             </div>

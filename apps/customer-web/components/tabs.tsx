@@ -13,7 +13,7 @@ export function Tabs({ items }: { items: Array<{ href: string; label: string }> 
             key={item.href}
             href={item.href}
             className={`whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition ${
-              active ? "bg-brand-600 text-white" : "bg-white text-ink-700 ring-1 ring-ink-100"
+              active ? "bg-brand-600 text-ink-900" : "bg-white text-ink-700 ring-1 ring-ink-100"
             }`}
           >
             {item.label}

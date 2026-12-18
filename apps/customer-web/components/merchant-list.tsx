@@ -67,7 +67,7 @@ export function MerchantList() {
           href={`/merchants/${merchant.slug}`}
           className="flex items-center gap-3 rounded-2xl border border-ink-100 bg-white p-3 shadow-card"
         >
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-accent-50 text-accent-700">
             <Icon name="store" size={28} />
           </div>
           <div className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ export function MerchantList() {
               </span>
             </div>
           </div>
-          <span className="rounded-xl bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700">اطلب</span>
+          <span className="rounded-xl bg-accent-50 px-3 py-2 text-xs font-bold text-accent-700">اطلب</span>
         </Link>
       ))}
     </div>
