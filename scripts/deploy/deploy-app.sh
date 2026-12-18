@@ -5,6 +5,11 @@
 #
 #   sudo ./scripts/deploy/deploy-app.sh              # install deps, build, migrate, seed, restart
 #   sudo ./scripts/deploy/deploy-app.sh --no-seed    # leave the data alone
+#   sudo ./scripts/deploy/deploy-app.sh --keep-demo-password   # do not touch the demo password
+#
+# The seeded demo accounts get a generated password on the first run (stored in
+# /etc/gari-go/demo-credentials.txt and printed once at the end). Use
+# rotate-demo-password.sh --rotate to force a new one.
 #
 # Run it from the code directory on the server (/srv/gari-go by default).
 set -euo pipefail
@@ -12,9 +17,11 @@ set -euo pipefail
 CONF="/etc/gari-go/deploy.env"
 API_ENV="/etc/gari-go/api.env"
 SEED=1
+ROTATE=1
 for arg in "$@"; do
   case "$arg" in
     --no-seed) SEED=0 ;;
+    --keep-demo-password) ROTATE=0 ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
@@ -70,6 +77,22 @@ if [ "$SEED" -eq 1 ]; then
   as_user "DATABASE_URL='$DATABASE_URL_MIGRATE' corepack pnpm db:seed"
 fi
 
+log "demo accounts"
+# The seeded password is in the README, which is fine on a laptop and not fine
+# on a URL the internet can reach. Generated once, kept on later runs so it does
+# not change under him, and printed at the end of a successful deploy only.
+DEMO_PASSWORD=""
+CRED="/etc/gari-go/demo-credentials.txt"
+if [ "$ROTATE" -eq 1 ]; then
+  "$(dirname "${BASH_SOURCE[0]}")/rotate-demo-password.sh" ${ROTATE_FORCE:+--rotate} || {
+    echo "could not rotate the demo password" >&2
+    exit 1
+  }
+  DEMO_PASSWORD="$(sed -n 's/^password=//p' "$CRED" | head -1)"
+else
+  echo "keeping the documented demo password (--keep-demo-password)"
+fi
+
 log "uploads directory"
 install -d -o "$RUN_AS" -g "$RUN_AS" -m 750 "$UPLOADS_DIR"
 
@@ -92,4 +115,19 @@ for i in $(seq 1 30); do
 done
 
 log "done"
+if [ -n "$DEMO_PASSWORD" ]; then
+  cat <<CREDS
+
+Demo accounts on this host use a password that is NOT the one in the README.
+Pass this to the owner privately; it is also in ${CRED} (mode 640, root-only).
+
+    password: ${DEMO_PASSWORD}
+
+    sellers  +201000000001  +201000000002
+    customer +201200000001
+    admin    +201200000009
+CREDS
+fi
+echo
 echo "Now check it from outside: ./scripts/deploy/verify-deployment.sh https://${GARI_HOST}"
+echo "(it reads the demo password from ${CRED})"

@@ -31,12 +31,18 @@ run any scheduled jobs.
 
 1. Compute → Instances → **Create instance**.
 2. Image: **Ubuntu 24.04** (or 22.04). Shape: `VM.Standard.A1.Flex` with 2 OCPU
-   and 12 GB (Always Free), or `VM.Standard.E2.1.Micro` (also Always Free).
-   If Oracle says *out of host capacity*, try another availability domain, or
-   the AMD micro shape.
-3. Add your SSH public key.
-4. After it boots, note the **public IPv4 address**.
-5. Networking → your VCN → Security List (or NSG): allow **TCP 80** and
+   and 12 GB, or `VM.Standard.E2.1.Micro`. If Oracle says *out of host capacity*,
+   try another availability domain, or the AMD micro shape.
+3. **Pick a shape whose card says Always Free eligible, and read that label in
+   the console before you create it.** Capacity for the Always Free shapes comes
+   and goes by region, and a shape that is merely *covered by the trial credit*
+   is not the same thing: it runs on the US$300 / 30-day credit and starts
+   billing the moment the trial ends. The eligible shapes are the two above; if
+   neither is offered in your region, stop and pick another region rather than
+   taking a paid shape.
+4. Add your SSH public key.
+5. After it boots, note the **public IPv4 address**.
+6. Networking → your VCN → Security List (or NSG): allow **TCP 80** and
    **TCP 443** from `0.0.0.0/0`. Port 22 is already allowed. Without this the
    certificate cannot be issued and nothing is reachable.
 
@@ -110,6 +116,31 @@ upserts), sets the `gari_app` role password to match the environment, restarts
 
 Use `--no-seed` on later runs if you do not want the seed touched.
 
+### The demo accounts get a new password
+
+The password in the README (`Passw0rd!23`) is for a laptop. This host answers to
+the internet, so `deploy-app.sh` generates a different 16-character password for
+all four seeded accounts (two sellers, the customer, the admin), stores it in
+`/etc/gari-go/demo-credentials.txt` (mode 640, `root:garigo`) and prints it once
+at the end of a successful deploy. Hand that to the owner privately; do not put
+it in a message that travels with a screenshot or in the repo.
+
+It is generated once and reused on later deploys, so it does not change under
+him. To force a new one:
+
+```bash
+sudo ./scripts/deploy/rotate-demo-password.sh --rotate
+```
+
+To leave the documented password in place on purpose (a private test box):
+
+```bash
+sudo ./scripts/deploy/deploy-app.sh --keep-demo-password
+```
+
+Rotating also bumps each account's token version, so sessions issued under the
+old password stop working immediately.
+
 Check it is alive on the box:
 
 ```bash
@@ -147,10 +178,11 @@ real server, not a local one. To do it by hand as well:
 
 ```bash
 # 1. upload as the seller (returns 201)
+PW=$(sudo sed -n 's/^password=//p' /etc/gari-go/demo-credentials.txt)
 TOKEN=$(curl -s https://HOST/api/v1/auth/login -H 'content-type: application/json' \
-  -d '{"phone":"+201000000001","password":"Passw0rd!23"}' | jq -r .accessToken)
+  -d "{\"phone\":\"+201000000001\",\"password\":\"$PW\"}" | jq -r .accessToken)
 MID=$(curl -s https://HOST/api/v1/auth/login -H 'content-type: application/json' \
-  -d '{"phone":"+201000000001","password":"Passw0rd!23"}' | jq -r '.user.merchantIds[0]')
+  -d "{\"phone\":\"+201000000001\",\"password\":\"$PW\"}" | jq -r '.user.merchantIds[0]')
 curl -s -o /dev/null -w '%{http_code}\n' https://HOST/api/v1/merchant/verifications/STORE_FRONT_PHOTO/file \
   -H "authorization: Bearer $TOKEN" -H "x-merchant-id: $MID" \
   -H 'content-type: application/pdf' -H 'x-file-name: check.pdf' --data-binary @check.pdf
@@ -213,9 +245,37 @@ cd /srv/gari-go && sudo ./scripts/deploy/deploy-app.sh --no-seed
 sudo ./scripts/backup.sh /var/backups/gari-go
 ```
 
-Add the backup to cron as `docs/11-backup-and-security.md` describes. The
-uploads directory is part of that archive; if it lives on a mounted volume,
-make sure the volume is mounted before the job runs.
+### The VM is not a backup
+
+A dump that lives only on the VM is not a backup: it is deleted with the
+instance, and it is readable by anything that gets root on the box. The database
+dump and the uploads archive have to leave the machine.
+
+`./scripts/backup.sh /var/backups/gari-go` writes one timestamped directory
+holding the database dump, the uploads, and a manifest. Then pull it:
+
+```bash
+# from your machine, after each backup
+rsync -a --delete ubuntu@130.61.12.34:/var/backups/gari-go/ ~/gari-go-backups/
+```
+
+Where to put it: anywhere that is not this VM. The owner's own machine is
+enough for now; a second Always Free instance or any storage he already pays for
+is better, because a laptop that dies takes the backup with it. Keep the last
+few and check one now and then with `TARGET_DATABASE_URL=... ./scripts/restore.sh
+<backup dir>` on a scratch database, which is exactly what
+`./scripts/verify-backup.sh` does.
+
+Cron on the VM, as `docs/11-backup-and-security.md` describes:
+
+```
+0 */6 * * * cd /srv/gari-go && ./scripts/backup.sh /var/backups/gari-go
+```
+
+The uploads directory is part of that archive; if it lives on a mounted volume,
+make sure the volume is mounted before the job runs. And keep the rsync running
+from your side: a cron on the box that nobody collects from is a copy, not a
+backup.
 
 ---
 

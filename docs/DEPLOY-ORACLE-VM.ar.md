@@ -31,11 +31,17 @@
 
 1. Compute ← Instances ← **Create instance**.
 2. الصورة: **Ubuntu 24.04** (أو 22.04). الشكل: `VM.Standard.A1.Flex` بـ 2 OCPU
-   و12 جيجابايت (ضمن Always Free)، أو `VM.Standard.E2.1.Micro` (أيضًا مجاني
-   دائمًا). لو ظهرت رسالة *out of host capacity*، جرّب نطاق توفر آخر أو شكل AMD.
-3. أضف مفتاح SSH الخاص بك.
-4. بعد التشغيل، سجّل **عنوان IPv4 العام**.
-5. Networking ← شبكتك ← Security List (أو NSG): اسمح بـ **TCP 80** و
+   و12 جيجابايت، أو `VM.Standard.E2.1.Micro`. لو ظهرت رسالة *out of host
+   capacity*، جرّب نطاق توفر آخر أو شكل AMD.
+3. **اختر شكلًا مكتوبًا عليه أنه Always Free eligible، وتأكد من اللافتة في
+   اللوحة قبل الإنشاء.** السعة المتاحة لهذه الأشكال تختلف من منطقة إلى أخرى
+   وتغيب أحيانًا، والشكل الذي يغطيه *رصيد التجربة* ليس الشيء نفسه: يعمل على
+   رصيد 300 دولار لمدة 30 يومًا، ثم يبدأ الحساب عليه بمجرد انتهاء التجربة.
+   الأشكال المشمولة هي الاثنان أعلاه؛ ولو لم يوجد أي منهما في منطقتك، توقّف
+   واختر منطقة أخرى بدلًا من أخذ شكل مدفوع.
+4. أضف مفتاح SSH الخاص بك.
+5. بعد التشغيل، سجّل **عنوان IPv4 العام**.
+6. Networking ← شبكتك ← Security List (أو NSG): اسمح بـ **TCP 80** و
    **TCP 443** من `0.0.0.0/0`. المنفذ 22 مفتوح أصلًا. من غير هذه الخطوة لا
    تُصدر الشهادة ولا يصل أي شيء.
 
@@ -106,6 +112,29 @@ sudo ./scripts/deploy/deploy-app.sh
 
 استخدم `--no-seed` في المرات التالية إن لم ترد لمس البيانات.
 
+### حسابات العرض تأخذ كلمة سر جديدة
+
+كلمة السر في README (`Passw0rd!23`) لجهازك. هذا السيرفر يرد على الإنترنت، لذلك
+`deploy-app.sh` يولّد كلمة سر مختلفة من 16 حرفًا للحسابات المزروعة الأربعة
+(بائعان، وعميل، ومدير المنصة)، ويكتبها في `/etc/gari-go/demo-credentials.txt`
+(صلاحيات 640، `root:garigo`)، ويطبعها مرة واحدة في نهاية نشر ناجح. سلّمها له
+بشكل خاص؛ لا تضعها في رسالة تنتقل مع صورة شاشة ولا في المستودع.
+
+تُولّد مرة واحدة وتُستخدم في النشرات التالية، فلا تتغير تحته. لإجبار كلمة جديدة:
+
+```bash
+sudo ./scripts/deploy/rotate-demo-password.sh --rotate
+```
+
+وللإبقاء على كلمة السر الموثقة عن قصد (جهاز اختبار خاص):
+
+```bash
+sudo ./scripts/deploy/deploy-app.sh --keep-demo-password
+```
+
+التدوير يرفع أيضًا إصدار التوكن لكل حساب، فتنتهي الجلسات المفتوحة بكلمة السر
+القديمة فورًا.
+
 للتأكد على الجهاز نفسه:
 
 ```bash
@@ -141,10 +170,11 @@ curl -s http://127.0.0.1:4000/api/v1/health
 
 ```bash
 # 1. رفع ورقة كالبائع (يجب أن يعود 201)
+PW=$(sudo sed -n 's/^password=//p' /etc/gari-go/demo-credentials.txt)
 TOKEN=$(curl -s https://HOST/api/v1/auth/login -H 'content-type: application/json' \
-  -d '{"phone":"+201000000001","password":"Passw0rd!23"}' | jq -r .accessToken)
+  -d "{\"phone\":\"+201000000001\",\"password\":\"$PW\"}" | jq -r .accessToken)
 MID=$(curl -s https://HOST/api/v1/auth/login -H 'content-type: application/json' \
-  -d '{"phone":"+201000000001","password":"Passw0rd!23"}' | jq -r '.user.merchantIds[0]')
+  -d "{\"phone\":\"+201000000001\",\"password\":\"$PW\"}" | jq -r '.user.merchantIds[0]')
 curl -s -o /dev/null -w '%{http_code}\n' https://HOST/api/v1/merchant/verifications/STORE_FRONT_PHOTO/file \
   -H "authorization: Bearer $TOKEN" -H "x-merchant-id: $MID" \
   -H 'content-type: application/pdf' -H 'x-file-name: check.pdf' --data-binary @check.pdf
@@ -206,9 +236,35 @@ cd /srv/gari-go && sudo ./scripts/deploy/deploy-app.sh --no-seed
 sudo ./scripts/backup.sh /var/backups/gari-go
 ```
 
-أضف النسخ الاحتياطي إلى cron كما في `docs/11-backup-and-security.md`. مجلد
-الأوراق جزء من ذلك الأرشيف؛ ولو كان على قرص مربوط، تأكد أن القرص مربوط قبل
-تشغيل المهمة.
+### الجهاز ليس نسخة احتياطية
+
+نسخة احتياطية على الجهاز نفسه ليست نسخة احتياطية: تُحذف مع الجهاز، ويقرأها
+أي شخص يصل إلى صلاحيات الجذر فيه. ملف قاعدة البيانات وأرشيف الأوراق يجب أن
+يخرجا من الجهاز.
+
+`./scripts/backup.sh /var/backups/gari-go` يكتب مجلدًا واحدًا بتاريخ يحمل ملف
+قاعدة البيانات والأوراق وبيانًا بالمحتوى. ثم اسحبه:
+
+```bash
+# من جهازك، بعد كل نسخة
+rsync -a --delete ubuntu@130.61.12.34:/var/backups/gari-go/ ~/gari-go-backups/
+```
+
+أين تحفظه: في أي مكان غير هذا الجهاز. جهاز المالك يكفي الآن؛ وجهاز ثانٍ ضمن
+Always Free أو أي تخزين يدفع فيه أصلًا أفضل، لأن لابتوبًا يتعطل يأخذ النسخة معه.
+احتفظ بآخر نسخ قليلة واختبر واحدة من حين لآخر بـ
+`TARGET_DATABASE_URL=... ./scripts/restore.sh <backup dir>` على قاعدة مؤقتة،
+وهو ما يفعله `./scripts/verify-backup.sh` بالضبط.
+
+على الجهاز في cron، كما في `docs/11-backup-and-security.md`:
+
+```
+0 */6 * * * cd /srv/gari-go && ./scripts/backup.sh /var/backups/gari-go
+```
+
+مجلد الأوراق جزء من ذلك الأرشيف؛ ولو كان على قرص مربوط، تأكد أن القرص مربوط قبل
+تشغيل المهمة. وأبقِ الـ rsync يعمل من جهتك: مهمة على الجهاز لا يسحبها أحد هي
+نسخة، لا نسخة احتياطية.
 
 ---
 

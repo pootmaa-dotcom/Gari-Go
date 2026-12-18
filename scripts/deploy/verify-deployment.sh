@@ -19,6 +19,13 @@ API="${BASE}/api/v1"
 
 SELLER_PHONE="${GARI_SELLER_PHONE:-+201000000001}"
 CUSTOMER_PHONE="${GARI_CUSTOMER_PHONE:-+201200000001}"
+
+# A deployed host has its own demo password (the README one is local only), so
+# take it from the file the deploy wrote unless it was passed in.
+CRED="${GARI_CONF_DIR:-/etc/gari-go}/demo-credentials.txt"
+if [ -z "${GARI_SEED_PASSWORD:-}" ] && [ -r "$CRED" ]; then
+  GARI_SEED_PASSWORD="$(sed -n 's/^password=//p' "$CRED" | head -1)"
+fi
 PASSWORD="${GARI_SEED_PASSWORD:-Passw0rd!23}"
 STORE_SLUG="${GARI_STORE_SLUG:-sohag-fresh-market}"
 

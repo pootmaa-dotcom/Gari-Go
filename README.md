@@ -180,7 +180,11 @@ pnpm web:driver
 
 ### 11. ادخل بحساب تجريبي
 
-كلمة السر لكل الحسابات: `Passw0rd!23`
+كلمة السر لكل الحسابات على جهازك: `Passw0rd!23`
+
+> هذه الكلمة للتشغيل المحلي فقط. أي نشر حقيقي يولّد كلمة سر مختلفة لحسابات
+> العرض ويكتبها في `/etc/gari-go/demo-credentials.txt` على السيرفر، ويطبعها مرة
+> واحدة في نهاية النشر الناجح. انظر `docs/DEPLOY-ORACLE-VM.ar.md`.
 
 | الحساب | المُعرِّف | أين يدخل |
 | --- | --- | --- |
@@ -379,7 +383,8 @@ pnpm web:driver     # http://localhost:3003
 Health check: `curl http://localhost:4000/api/v1/health` returns
 `{"status":"ok","database":"up","governorates":27,...}`.
 
-Demo accounts, password `Passw0rd!23`: customer `+201200000001`, merchant owners
+Demo accounts for local work only, password `Passw0rd!23` (a deployed host
+generates its own; see `docs/DEPLOY-ORACLE-VM.md`): customer `+201200000001`, merchant owners
 `+201000000001` and `+201000000002`, platform owner `+201200000009`. Staff sign in
 with email only.
 
