@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { Ltr } from "@gari-go/ui-web";
 import { apiFetch } from "@/lib/api";
 import { PERMISSION_LABEL_AR } from "@/lib/permissions";
 import { Shell } from "@/components/shell";
@@ -81,7 +82,9 @@ export default function StaffPage() {
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{staff.fullName}</p>
-                  <p className="truncate text-[11px] text-ink-500" dir="ltr">{staff.email}</p>
+                  <p className="truncate text-[11px] text-ink-500">
+                    <Ltr>{staff.email}</Ltr>
+                  </p>
                 </div>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${staff.isActive ? "bg-success/10 text-success" : "bg-ink-100 text-ink-500"}`}>
                   {staff.isActive ? "نشط" : "موقوف"}

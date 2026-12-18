@@ -1248,6 +1248,8 @@ model SellerVerification {
   /// where the uploaded file sits under the uploads directory, set only when a
   /// file was actually uploaded. The bytes are never in the database.
   filePath      String?
+  /// the name the seller's own file had, kept so the row can say which file it is
+  fileName      String?
   fileMime      String?
   fileSizeBytes Int?
   note        String?

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Price } from "@gari-go/ui-web";
+import { Ltr, Price } from "@gari-go/ui-web";
 import { STATUS_AR, apiFetch, type AdminOrder } from "@/lib/api";
 import type { AdminGovernorateRow } from "@/lib/geo";
 import { Shell } from "@/components/shell";
@@ -196,8 +196,8 @@ export default function DriversPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm font-bold">{driver.fullName}</p>
-                  <p className="text-[11px] text-ink-500" dir="ltr">
-                    {driver.phone}
+                  <p className="text-[11px] text-ink-500">
+                    <Ltr>{driver.phone}</Ltr>
                   </p>
                   <p className="mt-0.5 text-[11px] text-ink-500">
                     {driver.governorate}

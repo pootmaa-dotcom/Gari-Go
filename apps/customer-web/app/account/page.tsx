@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Ltr } from "@gari-go/ui-web";
 import { apiFetch, clearSession, readSession, saveSession, type AddressRow, type Session } from "@/lib/api";
 import { BottomNav } from "@/components/bottom-nav";
 
@@ -96,7 +97,9 @@ export default function AccountPage() {
       <div className="rounded-3xl bg-brand-600 p-5 text-white">
         <p className="text-xs text-white/80">مرحبًا</p>
         <h1 className="text-xl font-black">{session.user.fullName}</h1>
-        <p className="text-xs text-white/80" dir="ltr">{session.user.phone}</p>
+        <p className="text-xs text-white/80">
+          <Ltr>{session.user.phone}</Ltr>
+        </p>
       </div>
 
       <h2 className="mb-2 mt-5 text-sm font-bold">عناويني</h2>

@@ -1,4 +1,4 @@
-import { ALLOWED_UPLOAD_TYPES, assertUploadType, readBodyWithLimit, resolveUpload, storeUpload } from "../../common/uploads";
+import { ALLOWED_UPLOAD_TYPES, assertUploadType, readBodyWithLimit, resolveUpload, safeOriginalName, storeUpload } from "../../common/uploads";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -138,6 +138,7 @@ export class MerchantService {
         value: row?.value ?? null,
         documentUrl: row?.documentUrl ?? null,
         hasFile: Boolean(row?.filePath),
+        fileName: row?.fileName ?? null,
         fileMime: row?.fileMime ?? null,
         fileSizeBytes: row?.fileSizeBytes ?? null,
         note: row?.note ?? null,
@@ -157,6 +158,7 @@ export class MerchantService {
           value: row.value,
           documentUrl: row.documentUrl,
           hasFile: Boolean(row.filePath),
+          fileName: row.fileName,
           fileMime: row.fileMime,
           fileSizeBytes: row.fileSizeBytes,
           note: row.note,
@@ -195,6 +197,7 @@ export class MerchantService {
           documentUrl,
           // one document, one representation: sending a link replaces a file
           filePath: null,
+          fileName: null,
           fileMime: null,
           fileSizeBytes: null,
           note: null,
@@ -212,11 +215,18 @@ export class MerchantService {
    * a byte is read, the size while it is being read, and the path recorded on
    * the row is the only thing that ties the row to the bytes.
    */
-  async uploadVerificationFile(merchantId: string, field: string, contentType: string | undefined, body: NodeJS.ReadableStream) {
+  async uploadVerificationFile(
+    merchantId: string,
+    field: string,
+    contentType: string | undefined,
+    body: NodeJS.ReadableStream,
+    originalName?: string | string[],
+  ) {
     const allowed = ["NATIONAL_ID", "COMMERCIAL_REGISTER", "TAX_CARD", "BANK_ACCOUNT", "STORE_FRONT_PHOTO", "BUSINESS_LICENSE"] as const;
     const kind = requireEnum(field, "field", allowed);
     const { mime, ext } = assertUploadType(contentType);
     const bytes = await readBodyWithLimit(body);
+    const fileName = safeOriginalName(originalName);
     const filePath = await storeUpload("verifications", merchantId, ext, bytes);
 
     const updated = await this.prisma.runAsMerchant(merchantId, async (tx) => {
@@ -224,6 +234,7 @@ export class MerchantService {
       const data = {
         status: "PENDING" as never,
         filePath,
+        fileName,
         fileMime: mime,
         fileSizeBytes: bytes.byteLength,
         // the file is the submission now, so a link from before does not linger
@@ -242,6 +253,7 @@ export class MerchantService {
       field: updated.field,
       status: updated.status,
       filePath: updated.filePath,
+      fileName: updated.fileName,
       fileMime: updated.fileMime,
       fileSizeBytes: updated.fileSizeBytes,
     };

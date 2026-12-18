@@ -50,7 +50,7 @@ export class MerchantController {
   ) {
     const header = req.headers["content-type"];
     const contentType = Array.isArray(header) ? header[0] : header;
-    const result = await this.merchants.uploadVerificationFile(ctx.merchantId, field, contentType, req);
+    const result = await this.merchants.uploadVerificationFile(ctx.merchantId, field, contentType, req, req.headers["x-file-name"]);
     res.status(201);
     return result;
   }

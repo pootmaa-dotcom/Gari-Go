@@ -73,6 +73,25 @@ export function openUpload(fullPath: string) {
   return createReadStream(fullPath);
 }
 
+/**
+ * The seller's own file name, as sent in x-file-name (URI-encoded so a header
+ * never has to carry non-ASCII). Only the last path segment is kept, and it is
+ * never used to build the stored path.
+ */
+export function safeOriginalName(header: string | string[] | undefined): string | null {
+  const raw = Array.isArray(header) ? header[0] : header;
+  if (!raw) return null;
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    decoded = raw;
+  }
+  const base = decoded.split(/[\\/]/).pop()?.trim() ?? "";
+  if (!base) return null;
+  return base.slice(0, 200);
+}
+
 export function extensionOf(path: string): string {
   return extname(path);
 }

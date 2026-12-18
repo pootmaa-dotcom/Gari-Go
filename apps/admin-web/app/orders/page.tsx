@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Price } from "@gari-go/ui-web";
+import { Ltr, Price } from "@gari-go/ui-web";
 import { PAYMENT_AR, STATUS_AR, apiFetch, type AdminOrder } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
@@ -67,7 +67,7 @@ export default function OrdersPage() {
               <span className="text-ink-500">{order.paymentMethod === "KASHIER_CARD" ? "بطاقة" : "عند الاستلام"}</span>
             </p>
             <p className="text-[11px] text-ink-500">
-              {order.merchant} · {order.itemCount} عنصر
+              <Ltr>{order.merchant}</Ltr> · {order.itemCount} عنصر
               {order.commissionMinor === null ? null : (
                 <>
                   {" · عمولة "}

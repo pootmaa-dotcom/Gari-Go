@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { MAX_UPLOAD_MB, formatFileSize } from "@gari-go/shared";
+import { Ltr } from "@gari-go/ui-web";
 import { API_URL, apiFetch, readCsrf } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
@@ -12,6 +13,7 @@ type Document = {
   value: string | null;
   documentUrl: string | null;
   hasFile: boolean;
+  fileName: string | null;
   fileMime: string | null;
   fileSizeBytes: number | null;
   note: string | null;
@@ -49,7 +51,12 @@ export default function DocumentsPage() {
       const res = await fetch(`${API_URL}/merchant/verifications/${field}/file`, {
         method: "POST",
         credentials: "include",
-        headers: { "content-type": file.type || "application/octet-stream", "x-csrf-token": readCsrf() },
+        headers: {
+          "content-type": file.type || "application/octet-stream",
+          // the original name, URI-encoded so a header carries it safely
+          "x-file-name": encodeURIComponent(file.name),
+          "x-csrf-token": readCsrf(),
+        },
         body: await file.arrayBuffer(),
       });
       if (!res.ok) {
@@ -106,13 +113,23 @@ export default function DocumentsPage() {
               {document.status === "APPROVED" ? (
                 <p className="mt-1 text-[11px] text-ink-500">
                   {document.value ?? document.documentUrl ?? (document.hasFile ? "ملف مرفوع" : "تم القبول")}
-                  {document.hasFile ? ` · ملف ${formatFileSize(document.fileSizeBytes ?? 0)}` : ""}
+                  {document.hasFile ? (
+                    <>
+                      {" · ملف "}
+                      <Ltr>{document.fileName ?? "ملف مرفوع"}</Ltr>{" "}
+                      {formatFileSize(document.fileSizeBytes ?? 0)}
+                    </>
+                  ) : null}
                 </p>
               ) : (
                 <div className="mt-2 space-y-1.5">
                   {document.hasFile ? (
                     <p className="rounded-xl bg-success/10 px-2 py-1 text-[11px] text-success">
-                      ملف مرفوع بالفعل: {document.fileMime === "application/pdf" ? "PDF" : "صورة"} ·{" "}
+                      ملف مرفوع بالفعل:{" "}
+                      <Ltr className="font-bold">{document.fileName ?? "بدون اسم"}</Ltr>
+                      {" · "}
+                      {document.fileMime === "application/pdf" ? "PDF" : "صورة"}
+                      {" · "}
                       {formatFileSize(document.fileSizeBytes ?? 0)}
                     </p>
                   ) : null}

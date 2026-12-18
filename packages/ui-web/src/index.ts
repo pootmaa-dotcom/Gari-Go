@@ -8,3 +8,4 @@ export { Modal } from "./modal";
 export { PageHeader } from "./page-header";
 export { Stat } from "./stat";
 export { Icon } from "./icon";
+export { Ltr } from "./ltr";

@@ -1330,15 +1330,31 @@ async function main() {
   const uploaded = await call("POST", "/merchant/verifications/COMMERCIAL_REGISTER/file", {
     token: ownerToken,
     raw: pdfBytes,
-    headers: { "content-type": "application/pdf" },
+    headers: { "content-type": "application/pdf", "x-file-name": encodeURIComponent("السجل-التجاري.pdf") },
     expectStatus: 201,
   });
+  check(
+    "the name the seller's own file had is kept, so the row can say which file it is",
+    uploaded.body?.fileName === "السجل-التجاري.pdf",
+    String(uploaded.body?.fileName),
+  );
   check("a PDF is accepted and the row records where it is", typeof uploaded.body?.filePath === "string" && uploaded.body?.fileMime === "application/pdf", JSON.stringify(uploaded.body ?? {}));
   check("the recorded size is the size that arrived", uploaded.body?.fileSizeBytes === pdfBytes.byteLength, `${uploaded.body?.fileSizeBytes} vs ${pdfBytes.byteLength}`);
 
   const listed = await call("GET", "/merchant/verifications", { token: ownerToken, expectStatus: 200 });
   const listedDoc = (listed.body ?? []).find((row) => row.field === "COMMERCIAL_REGISTER");
   check("the seller's own list shows the document as a file", listedDoc?.hasFile === true && listedDoc?.status === "PENDING", JSON.stringify(listedDoc ?? {}));
+  check("and the list carries the file's name back", listedDoc?.fileName === "السجل-التجاري.pdf", String(listedDoc?.fileName));
+
+  // a name that tries to walk out of the uploads directory is cut to its base
+  const traversal = await call("POST", "/merchant/verifications/BUSINESS_LICENSE/file", {
+    token: ownerToken,
+    raw: pdfBytes,
+    headers: { "content-type": "application/pdf", "x-file-name": encodeURIComponent("../../etc/evil.pdf") },
+    expectStatus: 201,
+  });
+  check("a file name cannot carry a path with it", traversal.body?.fileName === "evil.pdf", String(traversal.body?.fileName));
+  check("and the stored path stays inside the uploads directory", String(traversal.body?.filePath ?? "").startsWith("verifications/"), String(traversal.body?.filePath));
 
   const download = await fetch(`${BASE}/merchant/verifications/COMMERCIAL_REGISTER/file`, {
     headers: { authorization: `Bearer ${ownerToken}` },

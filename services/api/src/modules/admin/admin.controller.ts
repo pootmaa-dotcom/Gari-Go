@@ -151,6 +151,7 @@ export class AdminController {
       value: row.value,
       documentUrl: row.documentUrl,
       hasFile: Boolean(row.filePath),
+      fileName: row.fileName,
       fileMime: row.fileMime,
       fileSizeBytes: row.fileSizeBytes,
       note: row.note,

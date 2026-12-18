@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Price } from "@gari-go/ui-web";
+import { Ltr, Price } from "@gari-go/ui-web";
 import { apiFetch, clearSession, readSession, type DeliveriesResponse, type Delivery } from "@/lib/api";
 
 /**
@@ -110,8 +110,8 @@ export default function DeliveriesPage() {
               {delivery.note ? (
                 <p className="mt-1 rounded-lg bg-sand-50 px-2 py-1 text-[11px] text-ink-700">ملاحظة العميل: {delivery.note}</p>
               ) : null}
-              <a href={`tel:${delivery.customerPhone}`} className="mt-0.5 block text-[11px] text-brand-700" dir="ltr">
-                {delivery.customerPhone}
+              <a href={`tel:${delivery.customerPhone}`} className="mt-0.5 block text-[11px] text-brand-700">
+                <Ltr>{delivery.customerPhone}</Ltr>
               </a>
               <div className="mt-2 flex items-center justify-between rounded-xl bg-ink-100 px-3 py-2">
                 <span className="text-[11px] text-ink-600">
