@@ -854,6 +854,42 @@ async function main() {
   });
   check("a merchant cannot approve their own papers", merchantCannotReview.status === 403, String(merchantCannotReview.status));
 
+  console.log("\n18. the store cannot open before its papers are approved");
+  // the owner merchant still has other papers unapproved, so opening must fail
+  const beforeOpen = await call("GET", "/merchant/settings", { token: ownerToken, expectStatus: 200 });
+  const openBeforeDocs = await call("PATCH", "/merchant/settings", {
+    token: ownerToken,
+    body: { isOpen: true },
+  });
+  check(
+    "opening the store with papers still missing is refused",
+    openBeforeDocs.status === 400,
+    `${openBeforeDocs.status} ${JSON.stringify(openBeforeDocs.body ?? {}).slice(0, 160)}`,
+  );
+  const afterOpen = await call("GET", "/merchant/settings", { token: ownerToken, expectStatus: 200 });
+  check(
+    "and the refusal leaves the setting exactly as it was",
+    afterOpen.body?.isOpen === beforeOpen.body?.isOpen,
+    `${beforeOpen.body?.isOpen} -> ${afterOpen.body?.isOpen}`,
+  );
+
+  // approve every remaining paper for this seller, then opening is allowed
+  const allDocs = await call("GET", "/merchant/verifications", { token: ownerToken, expectStatus: 200 });
+  for (const document of allDocs.body ?? []) {
+    if (document.status !== "APPROVED") {
+      await call("POST", "/merchant/verifications/" + document.field, {
+        token: ownerToken,
+        body: { value: `AUTO-${document.field}` },
+      });
+      await call("POST", `/admin/merchants/${freshMerchantId}/verifications/${document.field}/review`, {
+        token: adminToken,
+        body: { decision: "APPROVE" },
+      });
+    }
+  }
+  const openAfterDocs = await call("PATCH", "/merchant/settings", { token: ownerToken, body: { isOpen: true } });
+  check("with every paper approved the store opens", openAfterDocs.status === 200, String(openAfterDocs.status));
+
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`  - ${f}`);

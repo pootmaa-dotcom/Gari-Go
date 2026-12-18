@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clearSession, readSession, type Session } from "@/lib/api";
 import { can } from "@/lib/permissions";
 
@@ -22,6 +22,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -32,6 +33,13 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
   useEffect(() => {
     if (ready && !session) router.replace("/login");
   }, [ready, session, router]);
+
+  // The tab row scrolls. Keep the current tab visible in it, so the active
+  // page is never off the edge of the row.
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    active?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pathname, ready]);
 
   if (!ready) return <div className="p-6 text-sm text-ink-500">…</div>;
   if (!session) return null;
@@ -57,14 +65,15 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
         </div>
         <h2 className="mt-3 text-sm font-bold text-white/80">{title}</h2>
       </header>
-      <nav className="no-scrollbar flex gap-1.5 overflow-x-auto bg-white px-3 py-2 shadow-card">
+      <nav ref={navRef} className="no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto overflow-y-hidden bg-white px-3 py-2 shadow-card">
         {TABS.filter((tab) => can(session, tab.permission)).map((tab) => {
           const active = pathname === tab.href;
           return (
             <Link
               key={tab.href}
               href={tab.href}
-              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold ${
+              data-active={active ? "true" : "false"}
+              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold ${
                 active ? "bg-brand-600 text-white" : "bg-ink-100 text-ink-700"
               }`}
             >

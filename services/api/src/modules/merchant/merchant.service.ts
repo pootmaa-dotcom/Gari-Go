@@ -290,7 +290,32 @@ export class MerchantService {
       const branch = await tx.merchantBranch.findFirst({ where: { merchantId } });
       if (!branch) throw new NotFoundException("branch not found");
       if (body.isOpen !== undefined) {
-        await tx.merchantBranch.update({ where: { id: branch.id }, data: { isActive: Boolean(body.isOpen) } });
+        const wanted = Boolean(body.isOpen);
+        if (wanted) {
+          // Opening the store to customers is the moment the papers matter, so
+          // this is where they are enforced: every paper the seller type
+          // requires must be approved. The list is data, so changing it changes
+          // the gate without a deploy.
+          const [requirements, submitted, merchant] = await Promise.all([
+            tx.sellerVerificationRequirement.findMany({ where: { isActive: true, isRequired: true } }),
+            tx.sellerVerification.findMany({ where: { merchantId } }),
+            tx.merchant.findUnique({ where: { id: merchantId }, select: { sellerType: true } }),
+          ]);
+          const sellerType = merchant?.sellerType ?? "BUSINESS";
+          const required = requirements.filter((requirement) => requirement.sellerType === sellerType);
+          const approved = new Set(
+            submitted.filter((row) => row.status === "APPROVED").map((row) => row.field as string),
+          );
+          const outstanding = required.filter((requirement) => !approved.has(requirement.field as string));
+          if (outstanding.length > 0) {
+            throw new BadRequestException(
+              `the store cannot be opened before these papers are approved: ${outstanding
+                .map((requirement) => requirement.labelAr)
+                .join(", ")}`,
+            );
+          }
+        }
+        await tx.merchantBranch.update({ where: { id: branch.id }, data: { isActive: wanted } });
       }
       if (body.prepTimeMinutes !== undefined) {
         await tx.merchantBranch.update({
