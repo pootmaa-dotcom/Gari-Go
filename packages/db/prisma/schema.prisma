@@ -1243,7 +1243,13 @@ model SellerVerification {
   field       VerificationField
   status      VerificationStatus @default(MISSING)
   value       String?
+  /// the link the seller can paste instead of uploading a file
   documentUrl String?
+  /// where the uploaded file sits under the uploads directory, set only when a
+  /// file was actually uploaded. The bytes are never in the database.
+  filePath      String?
+  fileMime      String?
+  fileSizeBytes Int?
   note        String?
   submittedAt DateTime?
   reviewedAt  DateTime?

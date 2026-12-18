@@ -3,9 +3,9 @@
 The running record of what is finished, what is outstanding and what was
 deferred. Updated at the end of every phase, shipped with the phase archive.
 
-Last updated: phase 7 (card payments behind a switch).
+Last updated: phase 8 (seller document uploads, consolidation).
 
-Test count: `./scripts/verify.sh` - **343 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
+Test count: `./scripts/verify.sh` - **363 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
 
 ## Finished and verified
 
@@ -36,15 +36,24 @@ Test count: `./scripts/verify.sh` - **343 passed, 0 failed**. `./scripts/verify-
 | Payment webhook | Signature in constant time, replay window, unique fingerprint for retries, unknown order refused, raw event stored for replay, and a payment state that only moves forward: a `PAID` event after a refund is kept but ignored, and the order stays refunded |
 | Payment state | One field, shown the same to customer, merchant and admin; `REFUNDED` and `CANCELLED` are terminal, `FAILED` can be retried |
 | Payment fee | The same pricing pipeline adds the payment fee to card orders and never to cash; proven end to end on the two quotes |
+| Seller document uploads | A seller sends the paper as a file (PDF, JPEG or PNG, up to 5 MB) or as a link; the type is checked before a byte is read and the size while it is read; the bytes go to the uploads directory the backup already archives and the row keeps only where the file is. The seller reads the file back, the reviewer opens it with MERCHANTS_REVIEW, and neither a wrong type nor an oversized file is accepted. A restored backup serves the uploaded file back with the same hash |
 | Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice, admin driver and assignment screen, driver screen, customer order with the driver on it |
 | Ledger | Append-only, balanced double entry, zero lines never posted |
 | Selling only from the seller app | A customer account is refused on every seller route; the customer app has no seller route, link or invitation, checked by the suite |
 
 ## Outstanding
 
-1. Documents are submitted as a value plus a link, not an upload. There is no file storage yet, so the reviewer opens the link; an upload with a private store is the next step.
-2. The mobile apps are not built.
-7. No 2FA, no session listing, no new-device alerts. The CSRF token is a double-submit cookie rather than a server-bound token.
+1. The mobile apps are not built. The driver's screen exists as a web app; the Expo app has no APK (docs/MOBILE-BUILD.md).
+2. No 2FA, no session listing, no new-device alerts. The CSRF token is a double-submit cookie rather than a server-bound token.
+3. Uploaded documents sit in a local directory, not object storage, and there is no virus scan or image normalisation on them. Fine for one machine; a deployment needs both.
+4. Push notifications are not built, so nothing tells the customer or the driver that a status changed; the customer's order page refreshes itself every five seconds instead.
+
+## What needs him, and nothing else can settle
+
+1. **Push.** The GitHub token needs Contents read and write on Gari-Go before anything goes up.
+2. **The APK.** Needs a machine with more memory than this one, or EAS Build on his own Expo account.
+3. **Real card payments.** Need his Kashier account and its keys; until then the switch stays off and the stub is all that is tested.
+4. **The numbers.** The commission, service fee, payment fee, delivery and tax rates are his; nothing ships configured and the platform shows "غير مُعرّف" until he sets them.
 
 ## Deferred
 

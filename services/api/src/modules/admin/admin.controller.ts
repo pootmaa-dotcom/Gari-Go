@@ -1,4 +1,6 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query, Res, UseGuards } from "@nestjs/common";
+import { createReadStream } from "node:fs";
+import { resolveUpload } from "../../common/uploads";
 import { CurrentUser, auditActor, type AuthUser } from "../../common/context";
 import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { PrismaService } from "../../common/prisma.service";
@@ -7,6 +9,8 @@ import { decimal, iso, money } from "../../common/serialize";
 import { requireEnum, requireInt, requireMinor, requireString } from "../../common/validation";
 import { FinanceService } from "../finance/finance.service";
 import { OrdersService } from "../orders/orders.service";
+
+type RawResponse = { setHeader(name: string, value: string): void };
 
 @Controller("admin")
 @UseGuards(PermissionsGuard)
@@ -146,8 +150,28 @@ export class AdminController {
       status: row.status,
       value: row.value,
       documentUrl: row.documentUrl,
+      hasFile: Boolean(row.filePath),
+      fileMime: row.fileMime,
+      fileSizeBytes: row.fileSizeBytes,
       note: row.note,
     }));
+  }
+
+  /** The reviewer opens the uploaded file itself, not a link they have to trust. */
+  @Get("merchants/:id/verifications/:field/file")
+  @RequirePermission("MERCHANTS_REVIEW")
+  async verificationFile(@Param("id") id: string, @Param("field") field: string, @Res() res: RawResponse) {
+    const row = await this.prisma.runAsPlatform((tx) =>
+      tx.sellerVerification.findFirst({ where: { merchantId: id, field: field as never } }),
+    );
+    if (!row) throw new NotFoundException("no document for that field");
+    if (!row.filePath) throw new NotFoundException("this document was sent as a link, not a file");
+    const full = resolveUpload(row.filePath);
+    if (!full) throw new NotFoundException("the stored file is missing");
+    res.setHeader("content-type", row.fileMime ?? "application/octet-stream");
+    res.setHeader("content-disposition", `inline; filename="${row.filePath.split("/").pop() ?? "document"}"`);
+    res.setHeader("cache-control", "private, no-store");
+    createReadStream(full).pipe(res as unknown as NodeJS.WritableStream);
   }
 
   @Post("merchants/:id/verifications/:field/review")

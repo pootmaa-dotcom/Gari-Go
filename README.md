@@ -126,7 +126,7 @@ curl http://localhost:4000/api/v1/health
 
 إذا ظهر `"database":"up"` فقاعدة البيانات موصولة.
 
-### 9. شغّل المواقع الثلاثة
+### 9. شغّل المواقع الأربعة
 
 نافذة ثالثة (موقع العميل):
 
@@ -144,6 +144,12 @@ pnpm web:merchant
 
 ```bash
 pnpm web:admin
+```
+
+نافذة سادسة (شاشة المندوب):
+
+```bash
+pnpm web:driver
 ```
 
 المتوقع في كل نافذة: `Ready` ثم العنوان الذي يعمل عليه.
@@ -170,6 +176,9 @@ pnpm web:admin
 
 مالك المنصة يدخل برقم الموبايل. الموظفون يدخلون بالبريد الإلكتروني فقط، من لوحة الإدارة.
 
+لا يوجد مندوب جاهز في البيانات التجريبية: مالك المنصة ينشئه من لوحة الإدارة ← المندوبون
+(اسم، موبايل، كلمة سر، محافظة)، ثم يدخل به من شاشة المندوب على المنفذ 3003.
+
 ---
 
 ## ثالثًا: تشغيل الاختبارات
@@ -183,7 +192,7 @@ pnpm web:admin
 ./scripts/verify.sh
 ```
 
-المتوقع في آخر سطر: `207 passed, 0 failed`.
+المتوقع في آخر سطر: `363 passed, 0 failed`.
 
 السكربت في آخره يعيد قاعدة البيانات إلى حالتها النظيفة، فلن تجد فيه أثرًا لتجارب الاختبار.
 
@@ -229,16 +238,59 @@ git log --oneline | head
 ## خامسًا: ما هو موجود وما ليس موجودًا
 
 الموجود ويعمل ومُختبَر: هيكل المشروع، قاعدة البيانات والمخطط الكامل، عزل بيانات كل متجر
-على مستوى قاعدة البيانات، المحافظات والمناطق، موقع العميل ولوحة التاجر ولوحة الإدارة،
-الموظفون والصلاحيات وسجل العمليات، محرك الأسعار الموحّد، تسجيل البائعين بنوعين،
-المرتجعات، والتسويات بخطوة موافقة.
+على مستوى قاعدة البيانات، المحافظات والمناطق، موقع العميل ولوحة التاجر ولوحة الإدارة
+وشاشة المندوب، الموظفون والصلاحيات وسجل العمليات، محرك الأسعار الموحّد، تسجيل البائعين
+بنوعين، رفع أوراق التاجر ومراجعتها، المندوبون وتوزيع الطلبات ونقدية التحصيل ومطابقتها،
+المرتجعات، والتسويات بخطوة موافقة، والنسخ الاحتياطي والاستعادة.
 
-غير الموجود: الدفع الحقيقي (Kashier وهمي محليًا)، النشر على استضافة، تطبيقات الموبايل
-لم تُبنَ بعد، ورفع أوراق التاجر ومراجعتها.
+الدفع الإلكتروني موجود لكنه **مُغلق بمفتاح**: يعمل فقط إذا فُتح `PAYMENTS_CARD_ENABLED`
+على الخدمة، ولا يوجد مفتاح حقيقي ولا حساب Kashier بعد، ولم يُجرَّب على حساب حقيقي.
+
+غير الموجود: حساب Kashier حقيقي، النشر على استضافة، وتطبيقات الموبايل (لم تُبنَ؛ شاشة
+المندوب متاحة كموقع على المنفذ 3003).
 
 الحالة التفصيلية لكل مرحلة في `docs/PHASE-STATUS.md`.
 
 ---
+
+## خامسًا-ب: النسخ الاحتياطي والاستعادة
+
+النسخة الاحتياطية تحفظ شيئين معًا: قاعدة البيانات، والملفات المرفوعة (أوراق التجار)،
+مع ملف بيان فيه بصمة كل ملف.
+
+```bash
+./scripts/backup.sh
+```
+
+المتوقع: مجلد جديد تحت `backups/` فيه `database.dump` و`uploads.tar.gz` و`manifest.json`.
+
+للاستعادة في قاعدة بيانات أخرى:
+
+```bash
+TARGET_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/gari_go_restored ./scripts/restore.sh backups/backup-XXXX
+```
+
+الاستعادة ترفض أي أرشيف لا تطابق بصمته البيان. ولإثبات أن الطريق كله يعمل:
+
+```bash
+./scripts/verify-backup.sh
+```
+
+المتوقع: `backup and restore verified: suite green on a restored copy, money identical after restore`،
+وقبله سطر يقول إن الملف المرفوع عاد من النسخة المستعادة بنفس البصمة.
+
+## خامسًا-ج: الدفع الإلكتروني
+
+الدفع الإلكتروني مغلق افتراضيًا. لتشغيله على نسخة تجريبية فقط، ضع في `.env`:
+
+```bash
+PAYMENTS_CARD_ENABLED=true
+KASHIER_MODE=local-stub
+KASHIER_WEBHOOK_SECRET=أي-نص-طويل-تجريبي
+```
+
+وبدون هذه القيم يعمل كل شيء كما هو: الطلب بالدفع عند الاستلام لا يتأثر، والطلب بالبطاقة
+يُرفض برسالة تقول إن المفتاح مغلق. لا يوضع أي مفتاح حقيقي في الملف ولا في الكود.
 
 ## سادسًا: مشاكل متوقعة وحلولها
 
@@ -298,7 +350,7 @@ with email only.
 ./scripts/verify.sh
 ```
 
-Expect `207 passed, 0 failed`. The script resets the database at the end, so the
+Expect `363 passed, 0 failed`. The script resets the database at the end, so the
 state you are left with is the clean seed, with no test rows in it.
 
 Without bash, run the three steps by hand: `prisma migrate reset --force`,
@@ -312,10 +364,36 @@ Bundle: `git clone gari-go-phase6.bundle restored` keeps the full commit history
 ## Where things stand
 
 Finished and tested: schema, tenant isolation by row level security, geography,
-the three web apps, staff and permissions with an audit trail, the single pricing
-pipeline, seller registration by type, refunds, and settlements with an approval
-step. Not built: real payments (Kashier is a local stub), deployment, the mobile
-apps, and seller document upload with review. Details in `docs/PHASE-STATUS.md`.
+the four web apps (customer, merchant, admin, driver), staff and permissions with
+an audit trail, the single pricing pipeline, seller registration by type, seller
+document upload with review, drivers and delivery assignment, cash-on-delivery
+collection and reconciliation, refunds, settlements with an approval step, and
+backup and restore.
+
+Card payments exist but are **behind a switch that is off**. They run only when
+`PAYMENTS_CARD_ENABLED=true` and a gateway secret are set, there is no real
+Kashier key or account, and none of it has been tried against a live account.
+
+Not built: a real payment account, deployment, and the mobile apps (the driver's
+screen ships as a web app on port 3003). Details in `docs/PHASE-STATUS.md`.
+
+## Backup and restore
+
+`./scripts/backup.sh` writes `database.dump`, `uploads.tar.gz` (the seller
+documents) and `manifest.json` with a hash of each. Restore into another
+database with
+`TARGET_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/gari_go_restored ./scripts/restore.sh backups/backup-XXXX`;
+an archive whose hash does not match the manifest is refused. `./scripts/verify-backup.sh`
+proves the whole path: the suite green on a restored copy, the uploaded document
+served back with the same hash, and the merchant payable total identical.
+
+## Card payments
+
+Off by default. For a local try, set `PAYMENTS_CARD_ENABLED=true`,
+`KASHIER_MODE=local-stub` and `KASHIER_WEBHOOK_SECRET=<any long local string>`.
+Without them everything else behaves as before: cash orders are unaffected and a
+card order is refused with a message saying the switch is off. No real key goes
+in the file or in the code.
 
 ## Troubleshooting
 

@@ -1,3 +1,4 @@
+import { ALLOWED_UPLOAD_TYPES, assertUploadType, readBodyWithLimit, resolveUpload, storeUpload } from "../../common/uploads";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -136,6 +137,9 @@ export class MerchantService {
         status: row?.status ?? "MISSING",
         value: row?.value ?? null,
         documentUrl: row?.documentUrl ?? null,
+        hasFile: Boolean(row?.filePath),
+        fileMime: row?.fileMime ?? null,
+        fileSizeBytes: row?.fileSizeBytes ?? null,
         note: row?.note ?? null,
         submittedAt: iso(row?.submittedAt ?? null),
         reviewedAt: iso(row?.reviewedAt ?? null),
@@ -152,6 +156,9 @@ export class MerchantService {
           status: row.status,
           value: row.value,
           documentUrl: row.documentUrl,
+          hasFile: Boolean(row.filePath),
+          fileMime: row.fileMime,
+          fileSizeBytes: row.fileSizeBytes,
           note: row.note,
           submittedAt: iso(row.submittedAt),
           reviewedAt: iso(row.reviewedAt),
@@ -182,10 +189,74 @@ export class MerchantService {
       }
       return tx.sellerVerification.update({
         where: { id: existing.id },
-        data: { status: "PENDING", value, documentUrl, note: null, submittedAt: new Date(), reviewedAt: null, reviewedBy: null },
+        data: {
+          status: "PENDING",
+          value,
+          documentUrl,
+          // one document, one representation: sending a link replaces a file
+          filePath: null,
+          fileMime: null,
+          fileSizeBytes: null,
+          note: null,
+          submittedAt: new Date(),
+          reviewedAt: null,
+          reviewedBy: null,
+        },
       });
     });
     return { field: updated.field, status: updated.status };
+  }
+
+  /**
+   * A seller document as a file rather than a link. The type is checked before
+   * a byte is read, the size while it is being read, and the path recorded on
+   * the row is the only thing that ties the row to the bytes.
+   */
+  async uploadVerificationFile(merchantId: string, field: string, contentType: string | undefined, body: NodeJS.ReadableStream) {
+    const allowed = ["NATIONAL_ID", "COMMERCIAL_REGISTER", "TAX_CARD", "BANK_ACCOUNT", "STORE_FRONT_PHOTO", "BUSINESS_LICENSE"] as const;
+    const kind = requireEnum(field, "field", allowed);
+    const { mime, ext } = assertUploadType(contentType);
+    const bytes = await readBodyWithLimit(body);
+    const filePath = await storeUpload("verifications", merchantId, ext, bytes);
+
+    const updated = await this.prisma.runAsMerchant(merchantId, async (tx) => {
+      const existing = await tx.sellerVerification.findFirst({ where: { merchantId, field: kind } });
+      const data = {
+        status: "PENDING" as never,
+        filePath,
+        fileMime: mime,
+        fileSizeBytes: bytes.byteLength,
+        // the file is the submission now, so a link from before does not linger
+        documentUrl: null,
+        note: null,
+        submittedAt: new Date(),
+        reviewedAt: null,
+        reviewedBy: null,
+      };
+      if (!existing) {
+        return tx.sellerVerification.create({ data: { merchantId, field: kind, ...data } });
+      }
+      return tx.sellerVerification.update({ where: { id: existing.id }, data });
+    });
+    return {
+      field: updated.field,
+      status: updated.status,
+      filePath: updated.filePath,
+      fileMime: updated.fileMime,
+      fileSizeBytes: updated.fileSizeBytes,
+    };
+  }
+
+  /** The stored file for one document, for the seller who uploaded it. */
+  async verificationFile(merchantId: string, field: string) {
+    const row = await this.prisma.runAsMerchant(merchantId, (tx) =>
+      tx.sellerVerification.findFirst({ where: { merchantId, field: field as never } }),
+    );
+    if (!row) throw new NotFoundException("no document for that field");
+    if (!row.filePath) throw new NotFoundException("this document was sent as a link, not a file");
+    const full = resolveUpload(row.filePath);
+    if (!full) throw new NotFoundException("the stored file is missing");
+    return { path: full, mime: row.fileMime ?? "application/octet-stream", filename: row.filePath.split("/").pop() ?? "document" };
   }
 
   async profile(merchantId: string) {

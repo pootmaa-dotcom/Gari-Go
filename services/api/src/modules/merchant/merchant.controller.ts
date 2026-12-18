@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { createReadStream } from "node:fs";
 import { CurrentMerchant, type MerchantContext } from "../../common/merchant.decorator";
 import { CurrentUser, Public, Roles, type AuthUser } from "../../common/context";
 import { MerchantContextGuard, RolesGuard } from "../../common/guards";
@@ -6,6 +7,10 @@ import { requireInt } from "../../common/validation";
 import { FinanceService } from "../finance/finance.service";
 import { OrdersService } from "../orders/orders.service";
 import { MerchantService } from "./merchant.service";
+
+/** The raw request body is the file, so only the header map and the stream matter. */
+type RawUploadRequest = NodeJS.ReadableStream & { headers: Record<string, string | string[] | undefined> };
+type RawResponse = { setHeader(name: string, value: string): void; status(code: number): unknown };
 
 @Controller("merchant")
 @UseGuards(MerchantContextGuard, RolesGuard)
@@ -30,6 +35,37 @@ export class MerchantController {
   @Post("verifications/:field")
   submitVerification(@CurrentMerchant() ctx: MerchantContext, @Param("field") field: string, @Body() body: Record<string, unknown>) {
     return this.merchants.submitVerification(ctx.merchantId, field, body);
+  }
+
+  /**
+   * The same document as a file. The body is the file itself and the
+   * content-type is its type, so nothing has to be parsed to know what arrived.
+   */
+  @Post("verifications/:field/file")
+  async uploadVerificationFile(
+    @CurrentMerchant() ctx: MerchantContext,
+    @Param("field") field: string,
+    @Req() req: RawUploadRequest,
+    @Res({ passthrough: true }) res: RawResponse,
+  ) {
+    const header = req.headers["content-type"];
+    const contentType = Array.isArray(header) ? header[0] : header;
+    const result = await this.merchants.uploadVerificationFile(ctx.merchantId, field, contentType, req);
+    res.status(201);
+    return result;
+  }
+
+  @Get("verifications/:field/file")
+  async verificationFile(
+    @CurrentMerchant() ctx: MerchantContext,
+    @Param("field") field: string,
+    @Res() res: RawResponse,
+  ) {
+    const file = await this.merchants.verificationFile(ctx.merchantId, field);
+    res.setHeader("content-type", file.mime);
+    res.setHeader("content-disposition", `inline; filename="${file.filename}"`);
+    res.setHeader("cache-control", "private, no-store");
+    createReadStream(file.path).pipe(res as unknown as NodeJS.WritableStream);
   }
 
   @Get("categories")

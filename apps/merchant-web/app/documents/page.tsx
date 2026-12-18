@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { API_URL, apiFetch, readCsrf } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
 type Document = {
@@ -10,6 +10,9 @@ type Document = {
   status: "MISSING" | "PENDING" | "APPROVED" | "REJECTED";
   value: string | null;
   documentUrl: string | null;
+  hasFile: boolean;
+  fileMime: string | null;
+  fileSizeBytes: number | null;
   note: string | null;
 };
 
@@ -36,6 +39,29 @@ export default function DocumentsPage() {
       .catch(() => setDocuments([]));
   }, []);
   useEffect(load, [load]);
+
+  /** The file goes up as itself; the server decides what it may be and how big. */
+  async function upload(field: string, file: File) {
+    setBusy(field);
+    setError(null);
+    try {
+      const res = await fetch(`${API_URL}/merchant/verifications/${field}/file`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": file.type || "application/octet-stream", "x-csrf-token": readCsrf() },
+        body: await file.arrayBuffer(),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(Array.isArray(body?.message) ? body.message.join(", ") : (body?.message ?? `HTTP ${res.status}`));
+      }
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر رفع الملف");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function submit(field: string) {
     const draft = drafts[field];
@@ -77,9 +103,18 @@ export default function DocumentsPage() {
               ) : null}
 
               {document.status === "APPROVED" ? (
-                <p className="mt-1 text-[11px] text-ink-500">{document.value ?? document.documentUrl ?? "تم القبول"}</p>
+                <p className="mt-1 text-[11px] text-ink-500">
+                  {document.value ?? document.documentUrl ?? (document.hasFile ? "ملف مرفوع" : "تم القبول")}
+                  {document.hasFile ? ` · ملف ${Math.round((document.fileSizeBytes ?? 0) / 1024)} كيلوبايت` : ""}
+                </p>
               ) : (
                 <div className="mt-2 space-y-1.5">
+                  {document.hasFile ? (
+                    <p className="rounded-xl bg-success/10 px-2 py-1 text-[11px] text-success">
+                      ملف مرفوع بالفعل: {document.fileMime === "application/pdf" ? "PDF" : "صورة"} ·{" "}
+                      {Math.max(1, Math.round((document.fileSizeBytes ?? 0) / 1024))} كيلوبايت
+                    </p>
+                  ) : null}
                   <input
                     value={draft.value}
                     onChange={(event) =>
@@ -96,6 +131,19 @@ export default function DocumentsPage() {
                     placeholder="رابط الصورة أو الملف"
                     className="w-full rounded-xl bg-ink-100 px-3 py-2 text-sm"
                   />
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-semibold text-ink-600">أو ارفع الملف (PDF أو صورة، حتى ٥ ميجابايت)</span>
+                    <input
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png"
+                      disabled={busy === document.field}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void upload(document.field, file);
+                      }}
+                      className="w-full rounded-xl bg-ink-100 px-3 py-2 text-[11px] file:mr-2 file:rounded-lg file:border-0 file:bg-brand-600 file:px-2 file:py-1 file:text-white"
+                    />
+                  </label>
                   <button
                     disabled={busy === document.field || (draft.value === "" && draft.url === "")}
                     onClick={() => submit(document.field)}

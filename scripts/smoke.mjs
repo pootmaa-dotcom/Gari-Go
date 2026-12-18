@@ -31,16 +31,16 @@ function check(name, condition, detail = "") {
   }
 }
 
-async function call(method, path, { token, body, headers = {}, expectStatus, base = BASE } = {}) {
+async function call(method, path, { token, body, headers = {}, expectStatus, base = BASE, raw } = {}) {
   const res = await fetch(`${base}${path}`, {
     method,
     headers: {
       accept: "application/json",
-      ...(body ? { "content-type": "application/json" } : {}),
+      ...(body && !raw ? { "content-type": "application/json" } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: raw ? raw : body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
   let json = null;
@@ -1297,6 +1297,78 @@ async function main() {
   check("the order stays refunded", stillRefunded.body?.paymentStatus === "REFUNDED", String(stillRefunded.body?.paymentStatus));
   const ledgerAfterLate = await call("GET", "/admin/finance/integrity", { token: adminToken, expectStatus: 200 });
   check("the ledger still balances after the ignored event", ledgerAfterLate.body?.balanced === true, JSON.stringify(ledgerAfterLate.body));
+
+  console.log("\n23. seller documents as uploaded files");
+  const merchantMe = await call("GET", "/merchant/me", { token: ownerToken, expectStatus: 200 });
+  const merchantId = merchantMe.body?.id;
+  check("the merchant id resolves for the reviewer's route", typeof merchantId === "string", String(merchantId));
+
+  const pdfBytes = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(2048, 0x20), Buffer.from("\n%%EOF\n")]);
+
+  const wrongType = await call("POST", "/merchant/verifications/COMMERCIAL_REGISTER/file", {
+    token: ownerToken,
+    raw: Buffer.from("just some text"),
+    headers: { "content-type": "text/plain" },
+  });
+  check("a file of the wrong type is refused", wrongType.status === 400, String(wrongType.status));
+  check("and the refusal names what is accepted", String(wrongType.body?.message ?? "").includes("PDF"), String(wrongType.body?.message));
+
+  const tooBig = await call("POST", "/merchant/verifications/COMMERCIAL_REGISTER/file", {
+    token: ownerToken,
+    raw: Buffer.alloc(5 * 1024 * 1024 + 1, 0x41),
+    headers: { "content-type": "application/pdf" },
+  });
+  check("an oversized file is refused", tooBig.status === 413, String(tooBig.status));
+
+  const emptyFile = await call("POST", "/merchant/verifications/COMMERCIAL_REGISTER/file", {
+    token: ownerToken,
+    raw: Buffer.alloc(0),
+    headers: { "content-type": "application/pdf" },
+  });
+  check("an empty file is refused", emptyFile.status === 400, String(emptyFile.status));
+
+  const uploaded = await call("POST", "/merchant/verifications/COMMERCIAL_REGISTER/file", {
+    token: ownerToken,
+    raw: pdfBytes,
+    headers: { "content-type": "application/pdf" },
+    expectStatus: 201,
+  });
+  check("a PDF is accepted and the row records where it is", typeof uploaded.body?.filePath === "string" && uploaded.body?.fileMime === "application/pdf", JSON.stringify(uploaded.body ?? {}));
+  check("the recorded size is the size that arrived", uploaded.body?.fileSizeBytes === pdfBytes.byteLength, `${uploaded.body?.fileSizeBytes} vs ${pdfBytes.byteLength}`);
+
+  const listed = await call("GET", "/merchant/verifications", { token: ownerToken, expectStatus: 200 });
+  const listedDoc = (listed.body ?? []).find((row) => row.field === "COMMERCIAL_REGISTER");
+  check("the seller's own list shows the document as a file", listedDoc?.hasFile === true && listedDoc?.status === "PENDING", JSON.stringify(listedDoc ?? {}));
+
+  const download = await fetch(`${BASE}/merchant/verifications/COMMERCIAL_REGISTER/file`, {
+    headers: { authorization: `Bearer ${ownerToken}` },
+  });
+  const downloaded = Buffer.from(await download.arrayBuffer());
+  check("the seller can read the file back", download.status === 200 && downloaded.equals(pdfBytes), `${download.status} ${downloaded.byteLength} vs ${pdfBytes.byteLength}`);
+  check("and it comes back as the type it went in as", download.headers.get("content-type") === "application/pdf", String(download.headers.get("content-type")));
+
+  const reviewerList = await call("GET", `/admin/merchants/${merchantId}/verifications`, { token: adminToken, expectStatus: 200 });
+  const reviewerDoc = (reviewerList.body ?? []).find((row) => row.field === "COMMERCIAL_REGISTER");
+  check("the reviewer sees the document as a file, not a link", reviewerDoc?.hasFile === true && reviewerDoc?.documentUrl === null, JSON.stringify(reviewerDoc ?? {}));
+
+  const reviewerDownload = await fetch(`${BASE}/admin/merchants/${merchantId}/verifications/COMMERCIAL_REGISTER/file`, {
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  const reviewerBytes = Buffer.from(await reviewerDownload.arrayBuffer());
+  check("the reviewer opens the file itself", reviewerDownload.status === 200 && reviewerBytes.equals(pdfBytes), String(reviewerDownload.status));
+
+  const anonFile = await fetch(`${BASE}/merchant/verifications/COMMERCIAL_REGISTER/file`);
+  check("the file is not readable without a session", anonFile.status === 401, String(anonFile.status));
+
+  // the link stays available as the alternative, and does not claim to be a file
+  await call("POST", "/merchant/verifications/TAX_CARD", {
+    token: ownerToken,
+    body: { documentUrl: "https://example.test/tax-card.pdf" },
+    expectStatus: 201,
+  });
+  const linkOnly = await call("GET", "/merchant/verifications", { token: ownerToken, expectStatus: 200 });
+  const taxRow = (linkOnly.body ?? []).find((row) => row.field === "TAX_CARD");
+  check("a document sent as a link still works and has no file", taxRow?.documentUrl === "https://example.test/tax-card.pdf" && taxRow?.hasFile === false, JSON.stringify(taxRow ?? {}));
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {
