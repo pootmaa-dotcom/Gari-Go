@@ -6,6 +6,7 @@ import {
   type OrderStatus as SharedOrderStatus,
   type SellerType,
 } from "@gari-go/shared";
+import { cardPaymentsEnabled, cardPaymentsOffReason } from "../../common/payments.config";
 import { PrismaService } from "../../common/prisma.service";
 import { FinanceService } from "../finance/finance.service";
 import { PricingService } from "../pricing/pricing.service";
@@ -44,10 +45,10 @@ export class OrdersService {
       "CASH_ON_DELIVERY",
       "KASHIER_CARD",
     ] as const);
-    if (paymentMethod === "KASHIER_CARD") {
-      // Card payments exist in the data model, but the gateway is not wired in
-      // Phase 0. Refuse rather than silently taking an unpaid order.
-      throw new BadRequestException("card payments are not enabled yet; use CASH_ON_DELIVERY");
+    if (paymentMethod === "KASHIER_CARD" && !cardPaymentsEnabled()) {
+      // Off by default, and refused rather than silently taking an order that
+      // nobody can pay for. The flag, not the code, decides.
+      throw new BadRequestException(`card payments are not available: ${cardPaymentsOffReason()}`);
     }
     const items = this.normalizeItems(input.items);
     const customerNote =

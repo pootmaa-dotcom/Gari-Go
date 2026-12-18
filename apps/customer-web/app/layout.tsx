@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body className="mx-auto min-h-screen max-w-[480px] bg-white pb-20">{children}</body>
+      <body className="mx-auto min-h-screen max-w-[480px] bg-white pb-24">{children}</body>
     </html>
   );
 }

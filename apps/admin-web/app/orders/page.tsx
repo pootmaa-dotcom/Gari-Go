@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Price } from "@gari-go/ui-web";
-import { STATUS_AR, apiFetch, type AdminOrder } from "@/lib/api";
+import { PAYMENT_AR, STATUS_AR, apiFetch, type AdminOrder } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
 const STATUSES = [
@@ -60,6 +60,12 @@ export default function OrdersPage() {
                 {STATUS_AR[order.status] ?? order.status}
               </span>
             </div>
+            <p className="mt-1 flex items-center gap-1.5 text-[11px]">
+              <span className="rounded-full bg-ink-100 px-2 py-0.5 font-bold text-ink-600">
+                {PAYMENT_AR[order.paymentStatus] ?? order.paymentStatus}
+              </span>
+              <span className="text-ink-500">{order.paymentMethod === "KASHIER_CARD" ? "بطاقة" : "عند الاستلام"}</span>
+            </p>
             <p className="text-[11px] text-ink-500">
               {order.merchant} · {order.itemCount} عنصر
               {order.commissionMinor === null ? null : (

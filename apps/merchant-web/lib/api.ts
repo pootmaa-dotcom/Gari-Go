@@ -63,6 +63,16 @@ export async function apiFetch<T>(
   return data as T;
 }
 
+export const PAYMENT_AR: Record<string, string> = {
+  PENDING: "بانتظار الدفع",
+  AUTHORIZED: "مُعتمد من البنك",
+  PAID: "مدفوع",
+  FAILED: "فشل الدفع",
+  CANCELLED: "ألغي الدفع",
+  REFUNDED: "مسترجع",
+  PARTIALLY_REFUNDED: "مسترجع جزئيًا",
+};
+
 export const STATUS_AR: Record<string, string> = {
   AWAITING_MERCHANT: "طلب جديد",
   CONFIRMED: "مقبول",
@@ -84,6 +94,8 @@ export interface MerchantOrder {
   merchantNetMinor: number;
   commissionMinor: number;
   paymentMethod: string;
+  /** the same payment state the customer and the admin see */
+  paymentStatus: string;
   createdAt: string;
   itemCount: number;
 }

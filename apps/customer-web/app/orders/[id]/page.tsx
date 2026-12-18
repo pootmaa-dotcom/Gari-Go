@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Price } from "@gari-go/ui-web";
-import { STATUS_AR, apiFetch, readSession } from "@/lib/api";
+import { PAYMENT_AR, STATUS_AR, apiFetch, readSession } from "@/lib/api";
 import { BottomNav } from "@/components/bottom-nav";
 
 interface TimelineStep {
@@ -154,7 +154,11 @@ export default function OrderPage() {
             <span>الإجمالي</span>
             <Price minor={order.totalMinor} locale="ar" />
           </div>
-          <p className="mt-2 text-[11px] text-ink-500">الدفع عند الاستلام</p>
+          <p className="mt-2 text-[11px] text-ink-500">
+            {order.paymentMethod === "KASHIER_CARD" ? "دفع إلكتروني بالبطاقة" : "الدفع عند الاستلام"}
+            {" · "}
+            <span className="font-bold text-ink-700">{PAYMENT_AR[order.paymentStatus] ?? order.paymentStatus}</span>
+          </p>
         </div>
       </section>
 

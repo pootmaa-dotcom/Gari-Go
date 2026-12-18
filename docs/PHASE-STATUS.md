@@ -3,9 +3,9 @@
 The running record of what is finished, what is outstanding and what was
 deferred. Updated at the end of every phase, shipped with the phase archive.
 
-Last updated: phase 6 (drivers, delivery and cash reconciliation).
+Last updated: phase 7 (card payments behind a switch).
 
-Test count: `./scripts/verify.sh` - **299 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
+Test count: `./scripts/verify.sh` - **343 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
 
 ## Finished and verified
 
@@ -32,6 +32,10 @@ Test count: `./scripts/verify.sh` - **299 passed, 0 failed**. `./scripts/verify-
 | Cash on delivery | Marking delivered records the cash against the driver; the outstanding figure is what they collected minus what they handed in, computed from both records every time, never stored as a running guess. Handing in more than is owed is refused |
 | Customer view | Once a driver is assigned the customer sees the driver's name and phone; the order page refreshes itself every five seconds while the order is live, so the status moves without a pull |
 | Refused states | Delivering before pickup, delivering twice, assigning a deactivated driver, assigning an order the merchant has not accepted, handing in more cash than is owed: each one is a named test in the suite |
+| Card payments | A switch, off by default: with it off a card order is refused with a reason and cash is untouched; with it on a card order is accepted with its payment `PENDING` and only a signed callback can mark it paid |
+| Payment webhook | Signature in constant time, replay window, unique fingerprint for retries, unknown order refused, raw event stored for replay, and a payment state that only moves forward: a `PAID` event after a refund is kept but ignored, and the order stays refunded |
+| Payment state | One field, shown the same to customer, merchant and admin; `REFUNDED` and `CANCELLED` are terminal, `FAILED` can be retried |
+| Payment fee | The same pricing pipeline adds the payment fee to card orders and never to cash; proven end to end on the two quotes |
 | Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice, admin driver and assignment screen, driver screen, customer order with the driver on it |
 | Ledger | Append-only, balanced double entry, zero lines never posted |
 | Selling only from the seller app | A customer account is refused on every seller route; the customer app has no seller route, link or invitation, checked by the suite |
@@ -44,7 +48,7 @@ Test count: `./scripts/verify.sh` - **299 passed, 0 failed**. `./scripts/verify-
 
 ## Deferred
 
-- Real payment gateway. Kashier is a local stub: signature checks, replay window, idempotency and amount matching are implemented and tested, but no live key is configured and nothing talks to Kashier.
+- Real payment gateway. Kashier is a local stub: signature checks, replay window, idempotency, amount matching and the payment state machine are implemented and tested, but no live key is configured, nothing talks to Kashier, and none of it has ever run against a real Kashier account (there is not one yet). The canonical signing string and their status vocabulary are still guesses to confirm against a real sandbox callback (docs/05).
 - Push notifications, ratings, search ranking.
 - The native driver app. The driver's screen ships as a web app (port 3003) and is what the capture shows; the Expo app is written but no APK is built (docs/MOBILE-BUILD.md).
 - Deployment. Nothing is hosted; the project runs locally.

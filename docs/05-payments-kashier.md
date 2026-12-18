@@ -5,9 +5,21 @@ no credentials and no card data anywhere in this repository. What exists is the
 hard part of a payment integration: the webhook path, with the guards that stop
 the three ways webhooks get abused.
 
-`KASHIER_MODE=disabled` by default, and the webhook endpoint refuses every
-callback with `503` until a secret is configured. Card checkout is refused with
-a clear `400` rather than accepting an order that can never be paid.
+Card payments are behind a switch, and the switch is off unless a deployment
+turns it on **and** gives it a secret:
+
+```
+PAYMENTS_CARD_ENABLED=false   # the switch, off by default
+KASHIER_MODE=disabled         # no gateway endpoint configured
+KASHIER_WEBHOOK_SECRET=       # empty: the webhook refuses to run
+```
+
+No key, merchant id or secret is in this repository, and none is written into
+code. They are read from the environment only. An API with none of them starts
+normally and serves cash orders exactly as it did before the payment work: the
+suite proves that on a second instance started with the switch off (card order
+refused with a `400` that says the switch is off, cash order created, webhook
+`503`), and on the main instance with the switch on.
 
 ## The flow, when it is switched on
 
@@ -71,11 +83,44 @@ not move twice.
 6. updates `payments` and `orders.paymentStatus` **inside the merchant's
    transaction**, so tenant isolation applies to the write too
 
-The smoke test proves four cases: unsigned → `401`, tampered amount → `401`,
-stale timestamp → `401`, valid → `processed`, then the identical replay →
-`duplicate`.
+7. refuses the move if the payment state does not allow it (see below), keeping
+   the raw event with the reason and answering `200` so the gateway stops
+   retrying a decision we are not going to change
+
+The smoke test proves: unsigned → `401`, tampered amount → `401`, stale
+timestamp → `401`, unknown order → `404`, valid → `processed`, identical replay
+→ `duplicate`, and a fresh `PAID` event after a full refund → `ignored` with the
+order still `REFUNDED` and the ledger still balanced.
+
+## The payment state, and the moves it allows
+
+`packages/shared/src/payment-state.ts` holds one table:
+
+| From | May move to |
+| --- | --- |
+| `PENDING` | `AUTHORIZED`, `PAID`, `FAILED`, `CANCELLED` |
+| `AUTHORIZED` | `PAID`, `FAILED`, `CANCELLED` |
+| `PAID` | `REFUNDED`, `PARTIALLY_REFUNDED` |
+| `FAILED` | `PENDING`, `AUTHORIZED`, `PAID`, `CANCELLED` |
+| `PARTIALLY_REFUNDED` | `REFUNDED` |
+| `CANCELLED`, `REFUNDED` | nothing |
+
+Two decisions worth naming. `FAILED` is not terminal, because a card attempt can
+fail and the customer can try again on the same order. `REFUNDED` and
+`CANCELLED` are terminal, because money that has been given back must never
+become captured again by a late or replayed callback. The same state is what the
+customer, the merchant and the admin console display; they read one field.
+
+The payment fee rule (`PAYMENT_FEE`) is applied by the one pricing function and
+is skipped for cash: a card order carries the fee, a cash order has no such
+line. The suite configures a 1.5% customer-borne payment fee, then asserts the
+card quote carries it, the cash quote does not, and the difference between the
+two customer totals is exactly that fee.
 
 ## Before this takes real money
+
+This has never been run against a real Kashier account: there is no account yet.
+Everything below is tested against a local stub only.
 
 - confirm the canonical string against a real sandbox callback
 - confirm the status vocabulary (`mapKashierStatus` is a guess at their strings)

@@ -31,8 +31,8 @@ function check(name, condition, detail = "") {
   }
 }
 
-async function call(method, path, { token, body, headers = {}, expectStatus } = {}) {
-  const res = await fetch(`${BASE}${path}`, {
+async function call(method, path, { token, body, headers = {}, expectStatus, base = BASE } = {}) {
+  const res = await fetch(`${base}${path}`, {
     method,
     headers: {
       accept: "application/json",
@@ -170,11 +170,19 @@ async function main() {
     String(order.body?.merchantNetMinor),
   );
 
+  // Card orders are a switch (section 22 proves both sides). Here: with the
+  // switch on, the order exists and its payment is waiting, not taken.
   const cardAttempt = await call("POST", "/orders", {
     token: customerToken,
+    headers: { "idempotency-key": `card-early-${Date.now()}` },
     body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "KASHIER_CARD" },
+    expectStatus: 201,
   });
-  check("card payment is refused while the gateway is not wired", cardAttempt.status === 400, String(cardAttempt.status));
+  check(
+    "a card order starts with its payment pending, never paid",
+    cardAttempt.body?.paymentStatus === "PENDING",
+    String(cardAttempt.body?.paymentStatus),
+  );
 
   console.log("\n6. merchant console and tenant isolation");
   const ownerLogin = await call("POST", "/auth/login", { body: { phone: "+201000000001", password: "Passw0rd!23" }, expectStatus: 201 });
@@ -1156,6 +1164,139 @@ async function main() {
   check("a deactivated driver cannot be assigned", assignDeactivated.status === 400, String(assignDeactivated.status));
   const driverAfterOff = await call("GET", "/driver/deliveries", { token: driverToken });
   check("a deactivated driver cannot act on deliveries", driverAfterOff.status === 403 || driverAfterOff.status === 401 || driverAfterOff.status === 400, String(driverAfterOff.status));
+
+  console.log("\n22. card payments behind a flag");
+  // verify.sh starts a second API with the flag off. Nothing about the cash
+  // flow may depend on it, and no card order may slip through.
+  const OFF = (process.env.API_OFF ?? "").replace(/\/$/, "");
+  if (OFF) {
+    const offCard = await call("POST", "/orders", {
+      base: OFF,
+      token: customerToken,
+      body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "KASHIER_CARD" },
+      headers: { "idempotency-key": `off-card-${Date.now()}` },
+    });
+    check("with the flag off a card order is refused", offCard.status === 400, String(offCard.status));
+    check("and the refusal says the switch is off", String(offCard.body?.message ?? "").includes("switched off"), String(offCard.body?.message));
+
+    const offCash = await call("POST", "/orders", {
+      base: OFF,
+      token: customerToken,
+      body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" },
+      headers: { "idempotency-key": `off-cash-${Date.now()}` },
+      expectStatus: 201,
+    });
+    check("with the flag off a cash order is untouched", offCash.body?.paymentMethod === "CASH_ON_DELIVERY", JSON.stringify(offCash.body?.paymentMethod));
+
+    const offHook = await call("POST", "/webhooks/kashier", {
+      base: OFF,
+      body: { merchantOrderId: offCash.body.code, transactionId: `tx-off-${Date.now()}`, status: "SUCCESS", timestamp: String(Math.floor(Date.now() / 1000)) },
+    });
+    check("with no gateway configured the webhook refuses to run", offHook.status === 503, String(offHook.status));
+  } else {
+    console.log("  (skipped: API_OFF not set, so only the enabled path runs)");
+  }
+
+  // the payment fee rule: card only, never cash. Clear the rate sheet of
+  // payment rules first, so this is a test of one rule and not of whichever
+  // payment rule an earlier section happened to leave enabled.
+  const sheet = await call("GET", "/admin/fee-rules", { token: adminToken, expectStatus: 200 });
+  const paymentKind = (sheet.body?.kinds ?? []).find((k) => k.kind === "PAYMENT_FEE");
+  for (const rule of paymentKind?.rules ?? []) {
+    if (rule.isEnabled) {
+      await call("PATCH", `/admin/fee-rules/${rule.id}`, { token: adminToken, body: { isEnabled: false }, expectStatus: 200 });
+    }
+  }
+  await call("POST", "/admin/fee-rules", {
+    token: adminToken,
+    body: { kind: "PAYMENT_FEE", labelAr: "رسوم الدفع الإلكتروني", rateBps: 150, borneBy: "CUSTOMER", appliesTo: "GOODS", isEnabled: true },
+    expectStatus: 201,
+  });
+  const cardQuote = await call("POST", "/orders/quote", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 2 }], paymentMethod: "KASHIER_CARD" },
+    expectStatus: 201,
+  });
+  const cashQuote = await call("POST", "/orders/quote", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 2 }], paymentMethod: "CASH_ON_DELIVERY" },
+    expectStatus: 201,
+  });
+  const cardPaymentLine = (cardQuote.body?.lines ?? []).find((line) => line.kind === "PAYMENT_FEE");
+  const cashPaymentLine = (cashQuote.body?.lines ?? []).find((line) => line.kind === "PAYMENT_FEE");
+  check("a card order carries the payment fee", Boolean(cardPaymentLine), JSON.stringify(cardQuote.body?.lines ?? []));
+  check("a cash order carries no payment fee", cashPaymentLine === undefined, JSON.stringify(cashPaymentLine ?? null));
+  check(
+    "the fee is the configured rate on the goods",
+    cardPaymentLine?.amountMinor === 75,
+    String(cardPaymentLine?.amountMinor),
+  );
+  check(
+    "and it reaches the customer's total on a card order only",
+    (cardQuote.body?.customerTotalMinor ?? 0) === (cashQuote.body?.customerTotalMinor ?? 0) + 75,
+    `${cardQuote.body?.customerTotalMinor} vs ${cashQuote.body?.customerTotalMinor}`,
+  );
+
+  // a real card order, paid by a signed callback
+  const cardOrder = await call("POST", "/orders", {
+    token: customerToken,
+    body: { merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 2 }], paymentMethod: "KASHIER_CARD" },
+    headers: { "idempotency-key": `card-${Date.now()}` },
+    expectStatus: 201,
+  });
+  check("with the flag on a card order is accepted", cardOrder.body?.paymentStatus === "PENDING", JSON.stringify(cardOrder.body?.paymentStatus));
+
+  const adminSees = await call("GET", "/admin/orders", { token: adminToken, expectStatus: 200 });
+  const merchantSees = await call("GET", "/merchant/orders", { token: ownerToken, expectStatus: 200 });
+  const customerSees = await call("GET", `/orders/${cardOrder.body.id}`, { token: customerToken, expectStatus: 200 });
+  const sameState = (rows) => (Array.isArray(rows) ? rows.find((r) => r.id === cardOrder.body.id)?.paymentStatus : undefined);
+  check("customer, merchant and admin see the same payment state before paying",
+    customerSees.body?.paymentStatus === "PENDING" && sameState(adminSees.body) === "PENDING" && sameState(merchantSees.body) === "PENDING",
+    `${customerSees.body?.paymentStatus} / ${sameState(adminSees.body)} / ${sameState(merchantSees.body)}`);
+
+  const payPayload = {
+    merchantOrderId: cardOrder.body.code,
+    transactionId: `tx-card-${Date.now()}`,
+    status: "SUCCESS",
+    amount: (cardOrder.body.totalMinor / 100).toFixed(2),
+    timestamp: String(Math.floor(Date.now() / 1000)),
+  };
+  const badSignature = await call("POST", "/webhooks/kashier", { body: { ...payPayload, signature: "deadbeef" } });
+  check("a wrongly signed payment callback is rejected", badSignature.status === 401, String(badSignature.status));
+
+  const unknownOrder = await call("POST", "/webhooks/kashier", {
+    body: { ...payPayload, merchantOrderId: "GG-DOES-NOT-EXIST", timestamp: String(Math.floor(Date.now() / 1000)), signature: sign({ ...payPayload, merchantOrderId: "GG-DOES-NOT-EXIST" }) },
+  });
+  check("a callback for an order that does not exist is rejected", unknownOrder.status === 404, String(unknownOrder.status));
+
+  const cardPaid = await call("POST", "/webhooks/kashier", { body: { ...payPayload, signature: sign(payPayload) }, expectStatus: 200 });
+  check("the signed callback is processed", cardPaid.body?.status === "processed", JSON.stringify(cardPaid.body));
+  const afterPay = await call("GET", `/orders/${cardOrder.body.id}`, { token: customerToken, expectStatus: 200 });
+  check("the customer sees the order paid", afterPay.body?.paymentStatus === "PAID", String(afterPay.body?.paymentStatus));
+
+  const payAgain = await call("POST", "/webhooks/kashier", { body: { ...payPayload, signature: sign(payPayload) }, expectStatus: 200 });
+  check("the same delivery twice does not credit twice", payAgain.body?.status === "duplicate", JSON.stringify(payAgain.body));
+
+  // deliver it, refund it, then send a fresh paid event
+  for (const status of ["CONFIRMED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED"]) {
+    await call("PATCH", `/merchant/orders/${cardOrder.body.id}/status`, { token: ownerToken, body: { status }, expectStatus: 200 });
+  }
+  const cardRefunded = await call("POST", `/admin/orders/${cardOrder.body.id}/refund`, {
+    token: adminToken,
+    body: { amountMinor: cardOrder.body.totalMinor, reason: "طلب العميل استرجاع المبلغ" },
+    expectStatus: 201,
+  });
+  check("the refund was recorded", typeof cardRefunded.body?.refundId === "string" || cardRefunded.status === 201, JSON.stringify(cardRefunded.body ?? {}).slice(0, 120));
+  const cardAfterRefund = await call("GET", `/orders/${cardOrder.body.id}`, { token: customerToken, expectStatus: 200 });
+  check("a full refund moves the payment to refunded", cardAfterRefund.body?.paymentStatus === "REFUNDED", String(cardAfterRefund.body?.paymentStatus));
+
+  const latePayload = { ...payPayload, transactionId: `tx-late-${Date.now()}`, timestamp: String(Math.floor(Date.now() / 1000)) };
+  const late = await call("POST", "/webhooks/kashier", { body: { ...latePayload, signature: sign(latePayload) }, expectStatus: 200 });
+  check("a paid event after the refund is refused, not applied", late.body?.status === "ignored", JSON.stringify(late.body));
+  const stillRefunded = await call("GET", `/orders/${cardOrder.body.id}`, { token: customerToken, expectStatus: 200 });
+  check("the order stays refunded", stillRefunded.body?.paymentStatus === "REFUNDED", String(stillRefunded.body?.paymentStatus));
+  const ledgerAfterLate = await call("GET", "/admin/finance/integrity", { token: adminToken, expectStatus: 200 });
+  check("the ledger still balances after the ignored event", ledgerAfterLate.body?.balanced === true, JSON.stringify(ledgerAfterLate.body));
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {

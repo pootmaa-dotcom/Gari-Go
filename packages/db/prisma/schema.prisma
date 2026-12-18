@@ -187,6 +187,8 @@ enum WebhookProcessingStatus {
   DUPLICATE
   REJECTED
   FAILED
+  /// verified and stored, but it asked for a move the payment state refuses
+  IGNORED
 }
 
 enum OutboxStatus {

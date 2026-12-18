@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Price } from "@gari-go/ui-web";
-import { STATUS_AR, apiFetch, type Balance, type MerchantOrder } from "@/lib/api";
+import { PAYMENT_AR, STATUS_AR, apiFetch, type Balance, type MerchantOrder } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
 const NEXT_ACTION: Record<string, { label: string; next: string; tone: string }> = {
@@ -69,7 +69,10 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 <div className="mt-1 flex items-center justify-between text-xs text-ink-500">
-                  <span>{order.itemCount} عنصر · {order.paymentMethod === "CASH_ON_DELIVERY" ? "كاش" : "كارت"}</span>
+                  <span>
+                    {order.itemCount} عنصر · {order.paymentMethod === "CASH_ON_DELIVERY" ? "كاش" : "كارت"} ·{" "}
+                    <span className="font-bold text-ink-700">{PAYMENT_AR[order.paymentStatus] ?? order.paymentStatus}</span>
+                  </span>
                   <Price minor={order.totalMinor} locale="ar" />
                 </div>
                 <div className="mt-2 flex items-center justify-between rounded-xl bg-sand-50 px-3 py-2 text-[11px]">

@@ -76,6 +76,17 @@ export const STATUS_AR: Record<string, string> = {
   REFUNDED: "مسترجع",
 };
 
+/** Payment state in the customer's language, shared by the three apps. */
+export const PAYMENT_AR: Record<string, string> = {
+  PENDING: "بانتظار الدفع",
+  AUTHORIZED: "مُعتمد من البنك",
+  PAID: "مدفوع",
+  FAILED: "فشل الدفع",
+  CANCELLED: "ألغي الدفع",
+  REFUNDED: "مسترجع",
+  PARTIALLY_REFUNDED: "مسترجع جزئيًا",
+};
+
 export interface Overview {
   activeMerchants: number;
   orders: number;
@@ -106,6 +117,8 @@ export interface AdminOrder {
   itemCount: number;
   placedAt: string;
   paymentMethod: string;
+  /** the same payment state the customer and the merchant see */
+  paymentStatus: string;
   /** the driver carrying it, or null while it waits for one */
   driver: { id: string; fullName: string; phone: string; deliveryStatus: string } | null;
 }

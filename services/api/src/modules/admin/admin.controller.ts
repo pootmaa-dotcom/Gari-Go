@@ -212,6 +212,8 @@ export class AdminController {
       itemCount: o.items.reduce((a, i) => a + i.quantity, 0),
       placedAt: iso(o.placedAt),
       paymentMethod: o.paymentMethod,
+      // the same payment state the customer and the merchant see
+      paymentStatus: o.paymentStatus,
       driver: o.delivery?.driver
         ? { id: o.delivery.driver.id, fullName: o.delivery.driver.user.fullName, phone: o.delivery.driver.user.phone, deliveryStatus: o.delivery.status }
         : null,

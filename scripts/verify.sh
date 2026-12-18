@@ -18,6 +18,10 @@ export WEB_ORIGIN="${WEB_ORIGIN:-http://localhost:3000,http://localhost:3001,htt
 export JWT_ACCESS_SECRET="${JWT_ACCESS_SECRET:-local-dev-access-secret}"
 export JWT_REFRESH_SECRET="${JWT_REFRESH_SECRET:-local-dev-refresh-secret}"
 export KASHIER_MODE="${KASHIER_MODE:-local-stub}"
+# card payments are a switch. The suite runs with it on, and a second instance
+# on 4001 runs with it off so both behaviours are proven in the same run.
+export PAYMENTS_CARD_ENABLED="${PAYMENTS_CARD_ENABLED:-true}"
+export API_OFF="http://localhost:4001/api/v1"
 export KASHIER_WEBHOOK_SECRET="${KASHIER_WEBHOOK_SECRET:-local-test-webhook-secret}"
 # the suite places many orders from one address in seconds; the production
 # per-customer ceiling (10/minute) stays the default in the guard itself
@@ -47,6 +51,16 @@ for _ in $(seq 1 40); do
   sleep 0.5
 done
 curl -s "http://localhost:${API_PORT}/${API_GLOBAL_PREFIX}/health"; echo
+
+# the same API with card payments off, so the suite can prove both sides
+(cd services/api && API_PORT=4001 PAYMENTS_CARD_ENABLED=false KASHIER_MODE=disabled KASHIER_WEBHOOK_SECRET= node dist/main.js >/tmp/api-off.log 2>&1) &
+API_OFF_PID=$!
+trap 'kill $API_PID $API_OFF_PID 2>/dev/null || true' EXIT
+for _ in $(seq 1 40); do
+  if curl -sf "http://localhost:4001/${API_GLOBAL_PREFIX}/health" >/dev/null 2>&1; then break; fi
+  sleep 0.5
+done
+curl -s "http://localhost:4001/${API_GLOBAL_PREFIX}/health"; echo
 
 echo "== 5/7 smoke test"
 SMOKE_FAILED=0

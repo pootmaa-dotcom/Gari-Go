@@ -123,6 +123,17 @@ export interface OrderRow {
   createdAt: string;
 }
 
+/** Payment state, in the customer's language. */
+export const PAYMENT_AR: Record<string, string> = {
+  PENDING: "بانتظار الدفع",
+  AUTHORIZED: "مُعتمد من البنك",
+  PAID: "مدفوع",
+  FAILED: "فشل الدفع",
+  CANCELLED: "ألغي الدفع",
+  REFUNDED: "مسترجع",
+  PARTIALLY_REFUNDED: "مسترجع جزئيًا",
+};
+
 export const STATUS_AR: Record<string, string> = {
   AWAITING_MERCHANT: "بانتظار المتجر",
   CONFIRMED: "تم القبول",
