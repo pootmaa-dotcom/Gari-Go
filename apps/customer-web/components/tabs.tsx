@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 export function Tabs({ items }: { items: Array<{ href: string; label: string }> }) {
   const pathname = usePathname();
   return (
-    <nav className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4">
+    <nav className="-mx-4 mb-4 flex flex-wrap gap-1.5 px-4">
       {items.map((item) => {
         const active = pathname === item.href;
         return (

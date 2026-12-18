@@ -40,12 +40,8 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
     if (ready && !session && pathname !== "/login") router.replace("/login");
   }, [ready, session, pathname, router]);
 
-  // The tab row scrolls. Keep the current tab visible in it, so the active
-  // page is never off the edge of the row.
-  useEffect(() => {
-    const active = navRef.current?.querySelector<HTMLElement>('[data-active="true"]');
-    active?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [pathname, ready]);
+  // The tab row wraps, so every tab is on screen and the active one is never
+  // off the edge. No scrolling is involved.
 
   if (!ready) return <div className="p-6 text-sm text-ink-500">…</div>;
   if (!session) return null;
@@ -71,7 +67,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
         </div>
         <h2 className="mt-3 text-sm font-bold text-white/90">{title}</h2>
       </header>
-      <nav ref={navRef} className="no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto overflow-y-hidden bg-white px-3 py-2 shadow-card">
+      <nav ref={navRef} className="flex w-full flex-wrap items-center gap-1.5 bg-white px-3 py-2 shadow-card">
         {TABS.map((tab) => {
           const active = pathname === tab.href;
           return (
