@@ -7,6 +7,8 @@ export interface AccessClaims {
   role: string;
   phone?: string;
   merchants?: string[];
+  /** bumped on password change; a token with an older number stops working */
+  tv?: number;
   /** "staff" for admin-console staff accounts, absent for everyone else */
   typ?: "staff";
   email?: string;

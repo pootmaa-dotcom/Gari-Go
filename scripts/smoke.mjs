@@ -959,6 +959,14 @@ async function main() {
     expectStatus: 201,
   });
   check("the password change reports that other sessions were revoked", changed.body?.otherSessionsRevoked === true, JSON.stringify(changed.body ?? {}));
+  // the access token issued before the change must die now, not in 15 minutes
+  const staleAccess = await call("GET", "/orders", { token: victim.body?.accessToken });
+  check(
+    "the access token from before the change is refused immediately",
+    staleAccess.status === 401,
+    String(staleAccess.status),
+  );
+
   const reuseOldRefresh = await call("POST", "/auth/refresh", { body: { refreshToken: firstSession } });
   check("the old refresh token no longer works", reuseOldRefresh.status === 401, String(reuseOldRefresh.status));
   const oldPassword = await call("POST", "/auth/login", { body: { phone: victimPhone, password: "Passw0rd!23" } });

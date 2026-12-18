@@ -107,7 +107,12 @@ export class AuthService {
     }
 
     await this.prisma.runAsPlatform(async (tx) => {
-      await tx.user.update({ where: { id: userId }, data: { passwordHash: hashPassword(next) } });
+      await tx.user.update({
+        where: { id: userId },
+        // Bumping the version invalidates every access token issued before now,
+        // so the old session ends immediately rather than when the token expires.
+        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 } },
+      });
       await tx.refreshSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
     });
     await this.audit.record({ action: "PASSWORD_CHANGED", entityType: "user", entityId: userId });
@@ -191,6 +196,7 @@ export class AuthService {
       role: user.role,
       phone: user.phone,
       merchants: merchantIds,
+      tv: user.tokenVersion,
     });
     const refresh = this.tokens.newRefreshToken();
     await this.prisma.runAsPlatform((tx) =>

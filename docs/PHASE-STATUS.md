@@ -5,7 +5,7 @@ deferred. Updated at the end of every phase, shipped with the phase archive.
 
 Last updated: phase 4 (staff, money gating, pricing pipeline).
 
-Test count: `./scripts/verify.sh` - **246 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
+Test count: `./scripts/verify.sh` - **247 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
 
 ## Finished and verified
 
@@ -34,7 +34,7 @@ Test count: `./scripts/verify.sh` - **246 passed, 0 failed**. `./scripts/verify-
 1. Documents are submitted as a value plus a link, not an upload. There is no file storage yet, so the reviewer opens the link; an upload with a private store is the next step.
 2. The mobile apps are not built.
 5. Data backup and restore: designed, not built.
-7. Account protection beyond what is built: access tokens are not revoked on password change (refresh tokens are), no 2FA, no session listing, no new-device alerts, and the web apps keep tokens in local storage rather than an httpOnly cookie.
+7. Web apps keep their token in local storage. Moving to httpOnly, Secure, SameSite cookies with CSRF tokens changes the API, the three web apps and the refresh flow together, so it is its own piece of work rather than a half-done one. No 2FA, no session listing, no new-device alerts; staff access tokens are not version-checked.
 
 ## Deferred
 

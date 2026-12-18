@@ -68,10 +68,15 @@ In place and tested:
 
 Known gaps, stated plainly:
 
-- access tokens live 15 minutes and are not revoked on password change; the
-  refresh tokens that keep a session alive are. Closing that window needs a token
-  version per account, which is not built yet.
+- access tokens are revoked on password change: each account carries a token
+  version, the token carries the version it was issued with, and the guard
+  compares them on every request. The suite proves a token issued before the
+  change is refused on the very next request. Staff access tokens are not
+  version-checked yet; staff sessions are checked per request against the
+  account being active, and a password change for staff does not exist yet.
 - there are no cookies: the API uses bearer tokens, so cookie flags do not apply
   to it. The web apps keep the token in local storage, which is XSS-sensitive by
-  nature; a same-site httpOnly cookie would be stronger and is not built.
+  nature. Moving to httpOnly, Secure, SameSite cookies with CSRF tokens touches
+  the API, all three web apps and the refresh flow at once, which is why it is
+  not half-done here; it is the next security piece.
 - no 2FA, no session listing for the user, no new-device alerts.

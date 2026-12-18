@@ -15,6 +15,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly tokens: TokenService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -31,6 +32,19 @@ export class AuthGuard implements CanActivate {
     }
     try {
       const claims = this.tokens.verifyAccess(header.slice("Bearer ".length));
+
+      // The token carries the account's version at the moment it was issued.
+      // Changing a password bumps the stored version, so every token issued
+      // before that stops working on the very next request instead of waiting
+      // out its lifetime.
+      if (claims.typ !== "staff") {
+        const account = await this.prisma.runAsPlatform((tx) =>
+          tx.user.findUnique({ where: { id: claims.sub }, select: { tokenVersion: true, isActive: true } }),
+        );
+        if (!account || !account.isActive) throw new Error("account is not active");
+        if ((claims.tv ?? 0) !== account.tokenVersion) throw new Error("session has been revoked");
+      }
+
       req.user = {
         userId: claims.sub,
         role: claims.role,
