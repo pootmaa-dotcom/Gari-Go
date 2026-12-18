@@ -8,7 +8,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:android": "eas build -p android --profile preview"
   },
   "dependencies": {
     "@gari-go/shared": "workspace:*",
@@ -16,11 +17,13 @@
     "expo": "~52.0.20",
     "expo-status-bar": "~2.0.0",
     "react": "18.3.1",
-    "react-native": "0.76.5"
+    "react-native": "0.76.5",
+    "expo-constants": "~17.0.3"
   },
   "devDependencies": {
     "@gari-go/config": "workspace:*",
     "@types/react": "18.3.12",
-    "typescript": "5.7.2"
+    "typescript": "5.7.2",
+    "eas-cli": "^14.0.0"
   }
 }

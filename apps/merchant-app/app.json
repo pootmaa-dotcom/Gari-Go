@@ -1,12 +1,32 @@
 {
   "expo": {
     "name": "Gari Go Merchant",
-    "slug": "merchant-app",
+    "slug": "gari-go-merchant",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "ios": { "supportsTablet": false },
-    "android": { "package": "com.garigo.merchantapp" }
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F172A"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.garigo.merchantapp"
+    },
+    "android": {
+      "package": "com.garigo.merchantapp",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F172A"
+      },
+      "permissions": ["INTERNET"]
+    },
+    "extra": {
+      "apiUrl": "https://api.garigo.example/api/v1"
+    }
   }
 }

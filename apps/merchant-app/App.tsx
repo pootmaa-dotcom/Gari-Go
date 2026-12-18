@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
 
 /**
@@ -62,8 +63,13 @@ function money(minor: number): string {
 }
 
 export default function App() {
-  const [apiUrl, setApiUrl] = useState("http://localhost:4000/api/v1");
-  const [phone, setPhone] = useState("+201000000001");
+  // A phone cannot reach localhost. The address comes from app.json -> extra.apiUrl
+  // (set per build), and stays editable on the sign-in screen so a tester can
+  // point a build at a staging server without a rebuild.
+  const configuredUrl =
+    (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? "http://localhost:4000/api/v1";
+  const [apiUrl, setApiUrl] = useState(configuredUrl);
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [session, setSession] = useState<Session | null>(null);
   const [tab, setTab] = useState<Tab>("orders");
