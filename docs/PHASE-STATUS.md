@@ -5,7 +5,7 @@ deferred. Updated at the end of every phase, shipped with the phase archive.
 
 Last updated: phase 4 (staff, money gating, pricing pipeline).
 
-Test count: `./scripts/verify.sh` - **227 passed, 0 failed**.
+Test count: `./scripts/verify.sh` - **246 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
 
 ## Finished and verified
 
@@ -23,6 +23,8 @@ Test count: `./scripts/verify.sh` - **227 passed, 0 failed**.
 | Refunds | Proportional reversal priced from the order's snapshot, its own balanced entry, never an edit of the original |
 | Settlements | Preview, frozen lines, approval step with its own actor, payout with a bank reference |
 | Ledger replay | Rebuilding a merchant balance from ledger lines and comparing to the stored balance, as an endpoint the tests assert |
+| Backup and restore | Timestamped backup with a manifest, a restore that verifies the archive and compares row counts and the merchant payable total, and a test that runs the suite on a restored copy and proves money survives (docs/11) |
+| Account protection | scrypt hashing, password rules, lockout that ignores case and whitespace, password change revoking other sessions, every login attempt audited, security headers (docs/11) |
 | Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice |
 | Ledger | Append-only, balanced double entry, zero lines never posted |
 | Selling only from the seller app | A customer account is refused on every seller route; the customer app has no seller route, link or invitation, checked by the suite |
@@ -32,7 +34,7 @@ Test count: `./scripts/verify.sh` - **227 passed, 0 failed**.
 1. Documents are submitted as a value plus a link, not an upload. There is no file storage yet, so the reviewer opens the link; an upload with a private store is the next step.
 2. The mobile apps are not built.
 5. Data backup and restore: designed, not built.
-7. Account protection beyond staff lockout: 2FA, session listing, alerting on new devices.
+7. Account protection beyond what is built: access tokens are not revoked on password change (refresh tokens are), no 2FA, no session listing, no new-device alerts, and the web apps keep tokens in local storage rather than an httpOnly cookie.
 
 ## Deferred
 

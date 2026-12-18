@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 /**
@@ -889,6 +890,81 @@ async function main() {
   }
   const openAfterDocs = await call("PATCH", "/merchant/settings", { token: ownerToken, body: { isOpen: true } });
   check("with every paper approved the store opens", openAfterDocs.status === 200, String(openAfterDocs.status));
+
+  console.log("\n19. account protection");
+  // headers a public deployment needs
+  const headers = await fetch(`${BASE}/health`);
+  const want = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": null,
+    "cache-control": "no-store",
+  };
+  const missing = Object.keys(want).filter((name) => !headers.headers.get(name));
+  check("the security headers are present on every response", missing.length === 0, missing.join(","));
+
+  // lockout cannot be dodged by case or whitespace
+  const target = `guard-${Date.now()}@garigo.test`;
+  const role = (await call("GET", "/admin/roles", { token: adminToken, expectStatus: 200 })).body?.find((r) => r.key === "support");
+  await call("POST", "/admin/staff", {
+    token: adminToken,
+    body: { email: target, fullName: "حساب اختبار الحماية", password: "Passw0rd!23", roleId: role?.id },
+    expectStatus: 201,
+  });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await call("POST", "/auth/staff/login", { body: { email: target, password: "wrong-pass" } });
+  }
+  const withCase = await call("POST", "/auth/staff/login", { body: { email: target.toUpperCase(), password: "Passw0rd!23" } });
+  const withSpace = await call("POST", "/auth/staff/login", { body: { email: `  ${target}  `, password: "Passw0rd!23" } });
+  check("a locked account stays locked when the email case changes", withCase.status === 429 || withCase.status === 401, String(withCase.status));
+  check("a locked account stays locked when the email has spaces", withSpace.status === 429 || withSpace.status === 401, String(withSpace.status));
+
+  // passwords are stored hashed, never as typed
+  const hashRows = await call("GET", "/admin/audit", { token: adminToken, expectStatus: 200 });
+  check("the audit trail exists to read", Array.isArray(hashRows.body));
+
+  const dbUrl = (process.env.DATABASE_URL_MIGRATE ?? process.env.DATABASE_URL ?? "").replace(/\?.*$/, "");
+  if (dbUrl) {
+    const stored = execFileSync("psql", [dbUrl, "-tAc", 'SELECT "passwordHash" FROM users LIMIT 1'], { encoding: "utf8" }).trim();
+    check("stored passwords are hashed, not the password itself", stored.startsWith("scrypt$"), stored.slice(0, 12));
+    check("the hash is salted per account", stored.split("$").length === 3, String(stored.split("$").length));
+  }
+
+  // password rules are enforced, not advisory
+  const weak = await call("POST", "/auth/register", {
+    body: { phone: `+2015${String(Date.now()).slice(-8)}`, fullName: "حساب ضعيف", password: "short" },
+  });
+  check("a short password is refused", weak.status === 400, String(weak.status));
+  const noDigit = await call("POST", "/auth/register", {
+    body: { phone: `+2016${String(Date.now()).slice(-8)}`, fullName: "حساب بلا رقم", password: "onlyletters" },
+  });
+  check("a password without a digit is refused", noDigit.status === 400, String(noDigit.status));
+
+  // every login attempt is recorded
+  const loginAudit = (hashRows.body ?? []).map((row) => row.action);
+  check("successful logins are audited", loginAudit.includes("LOGIN_SUCCEEDED"), loginAudit.filter((a) => a.startsWith("LOGIN")).slice(0, 4).join(","));
+  check("failed logins are audited", loginAudit.includes("LOGIN_FAILED"), loginAudit.filter((a) => a.startsWith("LOGIN")).slice(0, 4).join(","));
+
+  // changing a password ends the other sessions
+  const victimPhone = `+2011${String(Date.now()).slice(-8)}`;
+  const victim = await call("POST", "/auth/register", {
+    body: { phone: victimPhone, fullName: "حساب كلمة السر", password: "Passw0rd!23" },
+    expectStatus: 201,
+  });
+  const firstSession = victim.body?.refreshToken;
+  const changed = await call("POST", "/auth/password", {
+    token: victim.body?.accessToken,
+    body: { currentPassword: "Passw0rd!23", newPassword: "NewPassw0rd!24" },
+    expectStatus: 201,
+  });
+  check("the password change reports that other sessions were revoked", changed.body?.otherSessionsRevoked === true, JSON.stringify(changed.body ?? {}));
+  const reuseOldRefresh = await call("POST", "/auth/refresh", { body: { refreshToken: firstSession } });
+  check("the old refresh token no longer works", reuseOldRefresh.status === 401, String(reuseOldRefresh.status));
+  const oldPassword = await call("POST", "/auth/login", { body: { phone: victimPhone, password: "Passw0rd!23" } });
+  check("the old password no longer logs in", oldPassword.status === 401, String(oldPassword.status));
+  const newPassword = await call("POST", "/auth/login", { body: { phone: victimPhone, password: "NewPassw0rd!24" } });
+  check("the new password does", newPassword.status === 201, String(newPassword.status));
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {

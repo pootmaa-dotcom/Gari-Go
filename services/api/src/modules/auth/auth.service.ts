@@ -1,4 +1,5 @@
-import { ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
+import { AuditService } from "../../common/audit.service";
 import { PrismaService } from "../../common/prisma.service";
 import { hashPassword, TokenService, verifyPassword } from "../../common/tokens";
 import { requireEgyptianPhone, requirePassword, requireString } from "../../common/validation";
@@ -15,6 +16,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
+    private readonly audit: AuditService,
   ) {}
 
   async register(input: { phone: unknown; fullName: unknown; password: unknown }): Promise<TokenPair> {
@@ -42,6 +44,12 @@ export class AuthService {
     // Lockout: five wrong passwords lock the account for fifteen minutes, and
     // the check happens before the password is even compared.
     if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      await this.audit.record({
+        action: "LOGIN_LOCKED",
+        entityType: "user",
+        entityId: user.id,
+        after: { phone, lockedUntil: user.lockedUntil.toISOString() },
+      });
       throw new HttpException("too many failed attempts, try again later", HttpStatus.TOO_MANY_REQUESTS);
     }
 
@@ -60,6 +68,12 @@ export class AuthService {
           }),
         );
       }
+      await this.audit.record({
+        action: "LOGIN_FAILED",
+        entityType: "user",
+        entityId: user?.id ?? null,
+        after: { phone },
+      });
       throw new UnauthorizedException("phone or password is incorrect");
     }
 
@@ -69,7 +83,35 @@ export class AuthService {
         data: { lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null },
       }),
     );
+    await this.audit.record({ action: "LOGIN_SUCCEEDED", entityType: "user", entityId: user.id, after: { phone } });
     return this.issue(user.id);
+  }
+
+  /**
+   * Changing a password ends every other session for that account. The access
+   * tokens already issued stay valid until they expire (15 minutes); the refresh
+   * tokens, which are what keeps a session alive, all die immediately.
+   */
+  async changePassword(userId: string, input: { currentPassword: unknown; newPassword: unknown }) {
+    const current = requireString(input.currentPassword, "currentPassword", { max: 128 });
+    const next = requirePassword(input.newPassword);
+
+    const user = await this.prisma.runAsPlatform((tx) => tx.user.findUnique({ where: { id: userId } }));
+    if (!user) throw new UnauthorizedException();
+    if (!verifyPassword(current, user.passwordHash)) {
+      await this.audit.record({ action: "PASSWORD_CHANGE_FAILED", entityType: "user", entityId: userId });
+      throw new UnauthorizedException("current password is incorrect");
+    }
+    if (verifyPassword(next, user.passwordHash)) {
+      throw new BadRequestException("the new password must be different from the current one");
+    }
+
+    await this.prisma.runAsPlatform(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { passwordHash: hashPassword(next) } });
+      await tx.refreshSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
+    await this.audit.record({ action: "PASSWORD_CHANGED", entityType: "user", entityId: userId });
+    return { changed: true, otherSessionsRevoked: true };
   }
 
   async refresh(refreshToken: unknown): Promise<TokenPair> {

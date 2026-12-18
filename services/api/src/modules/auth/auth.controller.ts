@@ -18,7 +18,15 @@ export class AuthController {
     return this.auth.login({ phone: body.phone, password: body.password });
   }
 
-  @Public()
+  // Not public: changing a password requires the account's own session.
+  @Post("password")
+  changePassword(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    return this.auth.changePassword(user.userId, {
+      currentPassword: body.currentPassword,
+      newPassword: body.newPassword,
+    });
+  }
+
   @Post("refresh")
   refresh(@Body() body: Record<string, unknown>) {
     return this.auth.refresh(body.refreshToken);
