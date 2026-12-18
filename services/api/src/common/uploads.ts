@@ -3,22 +3,19 @@ import { randomUUID } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { extname, join, normalize, resolve } from "node:path";
+import { ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from "@gari-go/shared";
+
+export { ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES };
 
 /**
  * Seller document uploads.
  *
  * The bytes live on disk under the uploads directory, which is the directory
  * the backup script already archives, and the database keeps only where the
- * file is and what it is. Nothing about a document is stored in a column.
+ * file is and what it is. Nothing about a document is stored in a column. The
+ * limits themselves come from the shared package, so the number the seller
+ * reads is the number the server enforces.
  */
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-
-/** What a seller document may be. Anything else is refused before it is read. */
-export const ALLOWED_UPLOAD_TYPES: Record<string, string> = {
-  "application/pdf": ".pdf",
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-};
 
 export function uploadsRoot(): string {
   return resolve(process.env.UPLOADS_DIR ?? join(__dirname, "..", "..", "public", "uploads"));

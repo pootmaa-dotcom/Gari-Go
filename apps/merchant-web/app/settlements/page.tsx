@@ -82,7 +82,7 @@ export default function SettlementsPage() {
       ) : null}
 
       <button disabled={busy} onClick={request} className="mb-3 h-11 w-full rounded-xl bg-brand-600 text-sm font-bold text-white disabled:bg-ink-300">
-        {busy ? "…" : "طلب تسوية آخر ٣٠ يوم"}
+        {busy ? "…" : "طلب تسوية آخر 30 يوم"}
       </button>
       {message ? <p className="mb-3 text-xs text-ink-500">{message}</p> : null}
 

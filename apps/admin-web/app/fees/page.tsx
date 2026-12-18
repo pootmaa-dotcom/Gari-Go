@@ -136,7 +136,7 @@ export default function FeesPage() {
                   <div key={rule.id} className="flex items-center justify-between rounded-xl bg-ink-100 px-2 py-1.5 text-[11px]">
                     <span>
                       {rule.rateBps !== null ? `${rule.rateBps / 100}%` : ""}
-                      {rule.fixedMinor ? ` + ${rule.fixedMinor / 100} ج.م` : ""} · {BORNE_AR[rule.borneBy]}
+                      {rule.fixedMinor ? ` + ${(rule.fixedMinor / 100).toFixed(2)} ج.م` : ""} · {BORNE_AR[rule.borneBy]}
                       {rule.sellerType ? ` · ${SCOPE_AR[rule.sellerType]}` : " · كل البائعين"}
                     </span>
                     <button

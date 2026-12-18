@@ -32,7 +32,7 @@ export default async function MerchantPage({ params }: { params: Promise<{ slug:
         <p className="text-xs text-white/80">{store.nameEn}</p>
         <div className="mt-2 flex items-center gap-3 text-xs text-white/90">
           {store.rating !== null ? <span>★ {store.rating.toFixed(1)}</span> : <span>متجر جديد</span>}
-          <span>· توصيل ٣٠–٤٥ دقيقة</span>
+          <span>· توصيل 30–45 دقيقة</span>
         </div>
       </header>
       <Menu store={store} />

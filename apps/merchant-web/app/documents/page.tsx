@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { MAX_UPLOAD_MB, formatFileSize } from "@gari-go/shared";
 import { API_URL, apiFetch, readCsrf } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
@@ -105,14 +106,14 @@ export default function DocumentsPage() {
               {document.status === "APPROVED" ? (
                 <p className="mt-1 text-[11px] text-ink-500">
                   {document.value ?? document.documentUrl ?? (document.hasFile ? "ملف مرفوع" : "تم القبول")}
-                  {document.hasFile ? ` · ملف ${Math.round((document.fileSizeBytes ?? 0) / 1024)} كيلوبايت` : ""}
+                  {document.hasFile ? ` · ملف ${formatFileSize(document.fileSizeBytes ?? 0)}` : ""}
                 </p>
               ) : (
                 <div className="mt-2 space-y-1.5">
                   {document.hasFile ? (
                     <p className="rounded-xl bg-success/10 px-2 py-1 text-[11px] text-success">
                       ملف مرفوع بالفعل: {document.fileMime === "application/pdf" ? "PDF" : "صورة"} ·{" "}
-                      {Math.max(1, Math.round((document.fileSizeBytes ?? 0) / 1024))} كيلوبايت
+                      {formatFileSize(document.fileSizeBytes ?? 0)}
                     </p>
                   ) : null}
                   <input
@@ -132,7 +133,7 @@ export default function DocumentsPage() {
                     className="w-full rounded-xl bg-ink-100 px-3 py-2 text-sm"
                   />
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-semibold text-ink-600">أو ارفع الملف (PDF أو صورة، حتى ٥ ميجابايت)</span>
+                    <span className="mb-1 block text-[11px] font-semibold text-ink-600">أو ارفع الملف (PDF أو صورة، حتى {MAX_UPLOAD_MB} ميجابايت)</span>
                     <input
                       type="file"
                       accept="application/pdf,image/jpeg,image/png"
