@@ -83,3 +83,17 @@ A debug APK, signed with the debug key, pointing at the API URL compiled into it
 It would run on a phone that can reach that URL, which means the API has to be
 reachable from the phone (same network, or a tunnel), not just on this machine.
 It is not a release build, not signed for a store, and not distributed.
+
+## Pointing a build at a server
+
+The API address is not in the code. `app.config.js` reads `GARI_API_URL` and
+writes it into `extra.apiUrl`; the sign-in screen also lets a tester change it
+before signing in. Set it per build profile in `eas.json`:
+
+```json
+"env": { "GARI_API_URL": "https://130-61-12-34.sslip.io/api/v1" }
+```
+
+Then rebuild. A build made without it falls back to the placeholder in
+`app.json` and will not connect. Deployment itself is covered in
+`docs/DEPLOY-ORACLE-VM.md`.

@@ -63,7 +63,10 @@ Test count: `./scripts/verify.sh` - **380 passed, 0 failed**. `./scripts/verify-
 - Real payment gateway. Kashier is a local stub: signature checks, replay window, idempotency, amount matching and the payment state machine are implemented and tested, but no live key is configured, nothing talks to Kashier, and none of it has ever run against a real Kashier account (there is not one yet). The canonical signing string and their status vocabulary are still guesses to confirm against a real sandbox callback (docs/05).
 - Push notifications, ratings, search ranking.
 - The native driver app. The driver's screen ships as a web app (port 3003) and is what the capture shows; the Expo app is written but no APK is built (docs/MOBILE-BUILD.md).
-- Deployment. Nothing is hosted; the project runs locally.
+- Deployment. Nothing is hosted yet: the project runs locally, and the Oracle
+  Always Free deployment kit is written and tested locally
+  (`docs/DEPLOY-ORACLE-VM.md`, `scripts/deploy/`). No account was created and
+  nothing was deployed.
 
 ## Standing conditions
 
