@@ -32,12 +32,27 @@ node -v && pnpm -v && docker -v && git -v
 
 ### 1. نزّل الكود
 
+الكود يوصلك بإحدى طريقتين، وكلتاهما تعطي نفس المشروع:
+
+**أ) من الملف المضغوط** (الأسهل، ولا يحتاج git):
+
 ```bash
-git clone https://github.com/pootmaa-dotcom/Gari-Go.git
+unzip gari-go-phase6.zip
+cd gari-go
+```
+
+**ب) من ملف git bundle** (يحفظ كل الـ commits كما هي):
+
+```bash
+git clone gari-go-phase6.bundle Gari-Go
 cd Gari-Go
 ```
 
-المتوقع: مجلد `Gari-Go` على جهازك.
+> ملاحظة: المستودع على GitHub لا يحمل إلا المرحلة الأولى، لأن رفع بقية المراحل
+> ينتظر صلاحية الرفع على المستودع. الملف المضغوط وملف الـ bundle هما النسخة الكاملة
+> حتى الآن.
+
+المتوقع: مجلد اسمه `gari-go` (من الملف المضغوط) أو `Gari-Go` (من الـ bundle).
 
 ### 2. ثبّت حزم المشروع
 
@@ -316,8 +331,8 @@ Node.js 20.11+ (tested on 22), pnpm 9.12, Docker Desktop, git. Check with
 ## From a fresh clone to a running system
 
 ```bash
-git clone https://github.com/pootmaa-dotcom/Gari-Go.git
-cd Gari-Go
+unzip gari-go-phase6.zip          # or: git clone gari-go-phase6.bundle Gari-Go
+cd gari-go                        # (Gari-Go, if you cloned the bundle)
 pnpm install
 cp .env.example .env
 cp .env packages/db/.env
