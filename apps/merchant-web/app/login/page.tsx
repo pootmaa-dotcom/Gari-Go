@@ -18,6 +18,7 @@ export default function LoginPage() {
     try {
       const res = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ phone, password }),
       });
@@ -25,7 +26,8 @@ export default function LoginPage() {
       if (!res.ok) throw new Error(body.message ?? "تعذر تسجيل الدخول");
       const merchantId = body.user?.merchantIds?.[0];
       if (!merchantId) throw new Error("هذا الحساب غير مرتبط بمتجر");
-      saveSession({ accessToken: body.accessToken, refreshToken: body.refreshToken, merchantId, name: body.user.fullName });
+      // No token stored: the API set an httpOnly cookie.
+      saveSession({ merchantId, name: body.user.fullName });
       router.replace("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : "خطأ");

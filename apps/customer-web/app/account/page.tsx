@@ -17,7 +17,7 @@ export default function AccountPage() {
     const current = readSession();
     setSession(current);
     if (current) {
-      void apiFetch<AddressRow[]>("/auth/me/addresses", { token: current.accessToken })
+      void apiFetch<AddressRow[]>("/auth/me/addresses")
         .then(setAddresses)
         .catch(() => setAddresses([]));
     }
@@ -33,10 +33,12 @@ export default function AccountPage() {
         mode === "login" ? "/auth/login" : "/auth/register",
         { method: "POST", body },
       );
-      const next: Session = { accessToken: data.accessToken, refreshToken: data.refreshToken, user: data.user };
+      // Nothing secret is stored: the API set httpOnly cookies, so the app keeps
+      // only who is signed in.
+      const next: Session = { user: data.user };
       saveSession(next);
       setSession(next);
-      const rows = await apiFetch<AddressRow[]>("/auth/me/addresses", { token: next.accessToken });
+      const rows = await apiFetch<AddressRow[]>("/auth/me/addresses");
       setAddresses(rows);
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تسجيل الدخول");

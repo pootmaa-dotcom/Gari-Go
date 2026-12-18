@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Res, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
+import { clearSessionCookies, setSessionCookies } from "../../common/cookies";
 import { CurrentUser, Public, auditActor, type AuthUser } from "../../common/context";
 import { PermissionsGuard, RequirePermission } from "../../common/permissions.guard";
 import { AuditService } from "../../common/audit.service";
@@ -10,11 +12,29 @@ export class StaffAuthController {
 
   @Public()
   @Post("login")
-  login(@Body() body: Record<string, unknown>) {
-    return this.staff.login(body.email, body.password);
+  async login(@Body() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.staff.login(body.email, body.password);
+    setSessionCookies(res, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresIn: 900 });
+    return tokens;
+  }
+
+  // Not public: a staff member changes their own password from their session.
+  @Post("password")
+  changePassword(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    if (!user.staffId) throw new ForbiddenException("staff account required");
+    return this.staff.changePassword(user.staffId, {
+      currentPassword: body.currentPassword,
+      newPassword: body.newPassword,
+    });
   }
 
   @Public()
+  @Post("logout")
+  logout(@Res({ passthrough: true }) res: Response) {
+    clearSessionCookies(res);
+    return { loggedOut: true };
+  }
+
   @Post("refresh")
   refresh(@Body() body: Record<string, unknown>) {
     return this.staff.refresh(body.refreshToken);

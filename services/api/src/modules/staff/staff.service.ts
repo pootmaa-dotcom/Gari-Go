@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { createHash } from "node:crypto";
+import { AuditService } from "../../common/audit.service";
 import { PrismaService } from "../../common/prisma.service";
 import { hashPassword, TokenService, verifyPassword } from "../../common/tokens";
 import { ALL_PERMISSIONS, isPermission, type Permission } from "../../common/permissions";
@@ -13,6 +14,7 @@ export class StaffService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
+    private readonly audit: AuditService,
   ) {}
 
   private permissionsOf(user: AuthUser): Permission[] {
@@ -64,6 +66,7 @@ export class StaffService {
       role: "STAFF",
       typ: "staff",
       email: staff.email,
+      tv: staff.tokenVersion,
     });
     const refresh = this.tokens.newRefreshToken();
     await this.prisma.runAsPlatform((tx) =>
@@ -84,6 +87,36 @@ export class StaffService {
         permissions: staff.role.permissions,
       },
     };
+  }
+
+  /**
+   * A staff account can change its own password, and doing so ends every other
+   * session it had: refresh sessions are revoked and the token version is
+   * bumped, so access tokens issued before the change stop working at once.
+   */
+  async changePassword(staffId: string, input: { currentPassword: unknown; newPassword: unknown }) {
+    const current = requireString(input.currentPassword, "currentPassword", { max: 128 });
+    const next = requirePassword(input.newPassword);
+
+    const staff = await this.prisma.runAsPlatform((tx) => tx.staffAccount.findUnique({ where: { id: staffId } }));
+    if (!staff || !staff.isActive) throw new UnauthorizedException();
+    if (!verifyPassword(current, staff.passwordHash)) {
+      await this.audit.record({ action: "STAFF_PASSWORD_CHANGE_FAILED", entityType: "staff_account", entityId: staffId });
+      throw new UnauthorizedException("current password is incorrect");
+    }
+    if (verifyPassword(next, staff.passwordHash)) {
+      throw new BadRequestException("the new password must be different from the current one");
+    }
+
+    await this.prisma.runAsPlatform(async (tx) => {
+      await tx.staffAccount.update({
+        where: { id: staffId },
+        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 } },
+      });
+      await tx.staffSession.updateMany({ where: { staffId, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
+    await this.audit.record({ action: "STAFF_PASSWORD_CHANGED", entityType: "staff_account", entityId: staffId });
+    return { changed: true, otherSessionsRevoked: true };
   }
 
   async refresh(refreshToken: unknown) {

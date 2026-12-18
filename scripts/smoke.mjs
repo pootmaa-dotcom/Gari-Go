@@ -421,6 +421,32 @@ async function main() {
   });
   check("staff cannot grant permissions they do not hold", escalation.status === 403, String(escalation.status));
 
+  // a staff account can change its own password, and that ends its other sessions
+  const staffPwEmail = `pw-${Date.now()}@garigo.test`;
+  const staffPwCreated = await call("POST", "/admin/staff", {
+    token: adminToken,
+    body: { email: staffPwEmail, fullName: "حساب كلمة السر", password: "Passw0rd!23", roleId: clerkRole?.id },
+    expectStatus: 201,
+  });
+  const staffPwLogin = await call("POST", "/auth/staff/login", {
+    body: { email: staffPwEmail, password: "Passw0rd!23" },
+    expectStatus: 201,
+  });
+  const staffPwToken = staffPwLogin.body?.accessToken;
+  const staffPwRefresh = staffPwLogin.body?.refreshToken;
+  const staffPwChange = await call("POST", "/auth/staff/password", {
+    token: staffPwToken,
+    body: { currentPassword: "Passw0rd!23", newPassword: "NewStaffPass!24" },
+    expectStatus: 201,
+  });
+  check("a staff account can change its own password", staffPwChange.body?.changed === true, JSON.stringify(staffPwChange.body ?? {}));
+  const staffStaleAccess = await call("GET", "/admin/orders", { token: staffPwToken });
+  check("a staff access token from before the change is refused at once", staffStaleAccess.status === 401, String(staffStaleAccess.status));
+  const staffOldRefresh = await call("POST", "/auth/staff/refresh", { body: { refreshToken: staffPwRefresh } });
+  check("a staff refresh token from before the change is refused", staffOldRefresh.status === 401, String(staffOldRefresh.status));
+  const staffOldPassword = await call("POST", "/auth/staff/login", { body: { email: staffPwEmail, password: "Passw0rd!23" } });
+  check("the staff member's old password stops working", staffOldPassword.status === 401, String(staffOldPassword.status));
+
   const auditRows = await call("GET", "/admin/audit", { token: adminToken, expectStatus: 200 });
   const actions = (auditRows.body ?? []).map((r) => r.action);
   check("staff creation is in the audit trail", actions.includes("STAFF_CREATED"), actions.slice(0, 6).join(","));
@@ -973,6 +999,50 @@ async function main() {
   check("the old password no longer logs in", oldPassword.status === 401, String(oldPassword.status));
   const newPassword = await call("POST", "/auth/login", { body: { phone: victimPhone, password: "NewPassw0rd!24" } });
   check("the new password does", newPassword.status === 201, String(newPassword.status));
+
+  console.log("\n20. cookie sessions for the web apps, with CSRF");
+  const cookieLogin = await fetch(`${BASE}/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ phone: "+201200000001", password: "Passw0rd!23" }),
+  });
+  const rawCookies = cookieLogin.headers.getSetCookie?.() ?? [];
+  const accessCookie = rawCookies.find((c) => c.startsWith("gari_at="));
+  const csrfCookie = rawCookies.find((c) => c.startsWith("gari_csrf="));
+  check("logging in sets a session cookie", Boolean(accessCookie), String(rawCookies.length));
+  check("the session cookie is httpOnly", /httponly/i.test(accessCookie ?? ""), accessCookie?.split(";").slice(1).join(";") ?? "");
+  check("the session cookie is SameSite", /samesite=lax/i.test(accessCookie ?? ""), accessCookie?.split(";").slice(1).join(";") ?? "");
+  check("a CSRF token is set and readable by the app", Boolean(csrfCookie) && !/httponly/i.test(csrfCookie ?? ""), csrfCookie ?? "");
+  const cookieHeader = [accessCookie, csrfCookie].map((c) => String(c).split(";")[0]).join("; ");
+  const csrfValue = String(csrfCookie).split(";")[0].split("=")[1];
+
+  const cookieRead = await fetch(`${BASE}/orders`, { headers: { cookie: cookieHeader } });
+  check("a cookie session can read", cookieRead.status === 200, String(cookieRead.status));
+
+  const cookieWriteNoCsrf = await fetch(`${BASE}/orders`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: cookieHeader },
+    body: JSON.stringify({ merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" }),
+  });
+  check("a cookie write without the CSRF token is refused", cookieWriteNoCsrf.status === 403, String(cookieWriteNoCsrf.status));
+
+  const cookieWriteBadCsrf = await fetch(`${BASE}/orders`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: cookieHeader, "x-csrf-token": "not-the-token" },
+    body: JSON.stringify({ merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" }),
+  });
+  check("a wrong CSRF token is refused", cookieWriteBadCsrf.status === 403, String(cookieWriteBadCsrf.status));
+
+  const bearerWrite = await fetch(`${BASE}/orders`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ merchantSlug: "sohag-fresh-market", addressId, items: [{ productId: tomatoes.id, quantity: 1 }], paymentMethod: "CASH_ON_DELIVERY" }),
+  });
+  check("the bearer path the mobile app uses still works without a CSRF token", bearerWrite.status === 201, String(bearerWrite.status));
+
+  const logout = await fetch(`${BASE}/auth/logout`, { method: "POST", headers: { cookie: cookieHeader } });
+  const cleared = (logout.headers.getSetCookie?.() ?? []).filter((c) => /gari_at=;|gari_at=$|gari_at=;\s/.test(c) || c.startsWith("gari_at=;"));
+  check("logging out clears the cookies", cleared.length > 0, String((logout.headers.getSetCookie?.() ?? []).length));
 
   console.log(`\n${passed} passed, ${failures.length} failed`);
   if (failures.length > 0) {

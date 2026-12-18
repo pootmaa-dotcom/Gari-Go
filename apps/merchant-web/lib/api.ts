@@ -1,8 +1,10 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
 export interface Session {
-  accessToken: string;
-  refreshToken: string;
+  /** No longer used: the token is an httpOnly cookie the app cannot read. */
+  accessToken?: string;
+  /** No longer used: the refresh token is an httpOnly cookie too. */
+  refreshToken?: string;
   merchantId: string;
   name: string;
 }
@@ -28,6 +30,13 @@ export function clearSession(): void {
   window.localStorage.removeItem(KEY);
 }
 
+/** The CSRF token the API set, readable on purpose so it can be echoed back. */
+export function readCsrf(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("gari_csrf="));
+  return match ? decodeURIComponent(match.split("=")[1] ?? "") : "";
+}
+
 export async function apiFetch<T>(
   path: string,
   options: { method?: string; body?: unknown; session?: Session | null } = {},
@@ -35,10 +44,12 @@ export async function apiFetch<T>(
   const session = options.session ?? readSession();
   const res = await fetch(`${API_URL}${path}`, {
     method: options.method ?? "GET",
+    credentials: "include",
     headers: {
       accept: "application/json",
       ...(options.body ? { "content-type": "application/json" } : {}),
-      ...(session ? { authorization: `Bearer ${session.accessToken}`, "x-merchant-id": session.merchantId } : {}),
+      ...(session ? { "x-merchant-id": session.merchantId } : {}),
+      "x-csrf-token": readCsrf(),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
     cache: "no-store",

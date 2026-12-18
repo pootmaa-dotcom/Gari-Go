@@ -5,7 +5,7 @@ deferred. Updated at the end of every phase, shipped with the phase archive.
 
 Last updated: phase 4 (staff, money gating, pricing pipeline).
 
-Test count: `./scripts/verify.sh` - **247 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
+Test count: `./scripts/verify.sh` - **263 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
 
 ## Finished and verified
 
@@ -24,7 +24,8 @@ Test count: `./scripts/verify.sh` - **247 passed, 0 failed**. `./scripts/verify-
 | Settlements | Preview, frozen lines, approval step with its own actor, payout with a bank reference |
 | Ledger replay | Rebuilding a merchant balance from ledger lines and comparing to the stored balance, as an endpoint the tests assert |
 | Backup and restore | Timestamped backup with a manifest, a restore that verifies the archive and compares row counts and the merchant payable total, and a test that runs the suite on a restored copy and proves money survives (docs/11) |
-| Account protection | scrypt hashing, password rules, lockout that ignores case and whitespace, password change revoking other sessions, every login attempt audited, security headers (docs/11) |
+| Account protection | scrypt hashing, password rules, lockout that ignores case and whitespace, password change revoking access and refresh tokens for customers and staff alike, every login attempt audited, security headers (docs/11) |
+| Cookie sessions | The three web apps sign in with httpOnly SameSite cookies; state-changing cookie requests need the CSRF token; the mobile app keeps the bearer header |
 | Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice |
 | Ledger | Append-only, balanced double entry, zero lines never posted |
 | Selling only from the seller app | A customer account is refused on every seller route; the customer app has no seller route, link or invitation, checked by the suite |
@@ -34,7 +35,7 @@ Test count: `./scripts/verify.sh` - **247 passed, 0 failed**. `./scripts/verify-
 1. Documents are submitted as a value plus a link, not an upload. There is no file storage yet, so the reviewer opens the link; an upload with a private store is the next step.
 2. The mobile apps are not built.
 5. Data backup and restore: designed, not built.
-7. Web apps keep their token in local storage. Moving to httpOnly, Secure, SameSite cookies with CSRF tokens changes the API, the three web apps and the refresh flow together, so it is its own piece of work rather than a half-done one. No 2FA, no session listing, no new-device alerts; staff access tokens are not version-checked.
+7. No 2FA, no session listing, no new-device alerts. The CSRF token is a double-submit cookie rather than a server-bound token.
 
 ## Deferred
 

@@ -23,19 +23,20 @@ export default function LoginPage() {
       const res = await fetch(`${API_URL}${isStaff ? "/auth/staff/login" : "/auth/login"}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(isStaff ? { email: identifier, password } : { phone: identifier, password }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message ?? "تعذر تسجيل الدخول");
       if (isStaff) {
+        // No token is stored: the API set an httpOnly cookie.
         saveSession({
-          accessToken: body.accessToken,
           name: body.staff.fullName,
           permissions: body.staff.permissions,
           kind: "staff",
         });
       } else {
-        saveSession({ accessToken: body.accessToken, name: body.user.fullName, permissions: ["*"], kind: "owner" });
+        saveSession({ name: body.user.fullName, permissions: ["*"], kind: "owner" });
       }
       router.replace("/");
     } catch (e) {

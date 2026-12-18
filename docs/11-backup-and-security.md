@@ -71,12 +71,20 @@ Known gaps, stated plainly:
 - access tokens are revoked on password change: each account carries a token
   version, the token carries the version it was issued with, and the guard
   compares them on every request. The suite proves a token issued before the
-  change is refused on the very next request. Staff access tokens are not
-  version-checked yet; staff sessions are checked per request against the
-  account being active, and a password change for staff does not exist yet.
-- there are no cookies: the API uses bearer tokens, so cookie flags do not apply
-  to it. The web apps keep the token in local storage, which is XSS-sensitive by
-  nature. Moving to httpOnly, Secure, SameSite cookies with CSRF tokens touches
-  the API, all three web apps and the refresh flow at once, which is why it is
-  not half-done here; it is the next security piece.
+  change is refused on the very next request. Staff accounts have the same
+  version check and their own password-change endpoint at /auth/staff/password,
+  which also revokes their refresh sessions.
+- the web apps now sign in with cookies, not stored tokens: an access cookie and
+  a refresh cookie are httpOnly and SameSite=Lax, Secure in production, and the
+  refresh cookie only travels to the refresh route. A readable `gari_csrf`
+  cookie carries the CSRF token, and a cookie-authenticated request that changes
+  state must echo it in `x-csrf-token` or it is refused with 403. The mobile app
+  keeps the bearer header and needs no CSRF token, which the suite checks in both
+  directions.
+- local development runs over http, where a Secure cookie would never be sent,
+  so `secure` is set only when NODE_ENV=production. Nothing else changes between
+  the two: the same cookies, the same CSRF check.
 - no 2FA, no session listing for the user, no new-device alerts.
+- the CSRF token lives in a readable cookie (double-submit). That is standard and
+  it is checked on every state-changing cookie request, but it is not the same as
+  a token bound to the session server-side.

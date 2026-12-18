@@ -1,8 +1,10 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
 export interface Session {
-  accessToken: string;
-  refreshToken: string;
+  /** No longer used: the token is an httpOnly cookie the app cannot read. */
+  accessToken?: string;
+  /** No longer used: the refresh token is an httpOnly cookie too. */
+  refreshToken?: string;
   user: { id: string; fullName: string; phone: string; role: string };
 }
 
@@ -33,16 +35,27 @@ export class ApiFailure extends Error {
   }
 }
 
+/** The CSRF token the API set, readable on purpose so it can be echoed back. */
+export function readCsrf(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("gari_csrf="));
+  return match ? decodeURIComponent(match.split("=")[1] ?? "") : "";
+}
+
 export async function apiFetch<T>(
   path: string,
+  // The session lives in an httpOnly cookie now; a token may still be passed for
+  // callers that hold one (the mobile app), and it takes precedence.
   options: { method?: string; body?: unknown; token?: string | null } = {},
 ): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     method: options.method ?? "GET",
+    credentials: "include",
     headers: {
       accept: "application/json",
       ...(options.body ? { "content-type": "application/json" } : {}),
       ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+      "x-csrf-token": readCsrf(),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
     cache: "no-store",

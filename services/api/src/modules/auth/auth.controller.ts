@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Post } from "@nestjs/common";
+import { Body, Controller, Get, Post, Res } from "@nestjs/common";
+import type { Response } from "express";
+import { clearSessionCookies, setSessionCookies } from "../../common/cookies";
 import { CurrentUser, Public, type AuthUser } from "../../common/context";
 import { AuthService } from "./auth.service";
 
@@ -8,14 +10,18 @@ export class AuthController {
 
   @Public()
   @Post("register")
-  register(@Body() body: Record<string, unknown>) {
-    return this.auth.register({ phone: body.phone, fullName: body.fullName, password: body.password });
+  async register(@Body() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.auth.register({ phone: body.phone, fullName: body.fullName, password: body.password });
+    setSessionCookies(res, tokens);
+    return tokens;
   }
 
   @Public()
   @Post("login")
-  login(@Body() body: Record<string, unknown>) {
-    return this.auth.login({ phone: body.phone, password: body.password });
+  async login(@Body() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.auth.login({ phone: body.phone, password: body.password });
+    setSessionCookies(res, tokens);
+    return tokens;
   }
 
   // Not public: changing a password requires the account's own session.
@@ -25,6 +31,13 @@ export class AuthController {
       currentPassword: body.currentPassword,
       newPassword: body.newPassword,
     });
+  }
+
+  @Public()
+  @Post("logout")
+  logout(@Res({ passthrough: true }) res: Response) {
+    clearSessionCookies(res);
+    return { loggedOut: true };
   }
 
   @Post("refresh")

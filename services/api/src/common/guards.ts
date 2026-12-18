@@ -9,6 +9,7 @@ import { Reflector } from "@nestjs/core";
 import { IS_PUBLIC, ROLES, type AuthUser } from "./context";
 import { TokenService } from "./tokens";
 import { PrismaService } from "./prisma.service";
+import { ACCESS_COOKIE, csrfSatisfied, parseCookies } from "./cookies";
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -27,17 +28,30 @@ export class AuthGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest();
     const header = req.headers?.authorization;
-    if (typeof header !== "string" || !header.startsWith("Bearer ")) {
-      throw new UnauthorizedException("missing bearer token");
+    const bearer = typeof header === "string" && header.startsWith("Bearer ") ? header.slice("Bearer ".length) : null;
+    const cookieToken = bearer ? null : parseCookies(req.headers?.cookie)[ACCESS_COOKIE] ?? null;
+    const raw = bearer ?? cookieToken;
+    if (!raw) throw new UnauthorizedException("missing bearer token");
+
+    // A cookie is sent by the browser on its own, so a state-changing request
+    // that relies on it must also prove it read the CSRF token.
+    if (cookieToken && !["GET", "HEAD", "OPTIONS"].includes(String(req.method ?? "GET")) && !csrfSatisfied(req)) {
+      throw new ForbiddenException("missing or invalid CSRF token");
     }
     try {
-      const claims = this.tokens.verifyAccess(header.slice("Bearer ".length));
+      const claims = this.tokens.verifyAccess(raw);
 
       // The token carries the account's version at the moment it was issued.
       // Changing a password bumps the stored version, so every token issued
       // before that stops working on the very next request instead of waiting
       // out its lifetime.
-      if (claims.typ !== "staff") {
+      if (claims.typ === "staff") {
+        const staff = await this.prisma.runAsPlatform((tx) =>
+          tx.staffAccount.findUnique({ where: { id: claims.sub }, select: { tokenVersion: true, isActive: true } }),
+        );
+        if (!staff || !staff.isActive) throw new Error("staff account is not active");
+        if ((claims.tv ?? 0) !== staff.tokenVersion) throw new Error("session has been revoked");
+      } else {
         const account = await this.prisma.runAsPlatform((tx) =>
           tx.user.findUnique({ where: { id: claims.sub }, select: { tokenVersion: true, isActive: true } }),
         );

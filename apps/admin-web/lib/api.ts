@@ -3,7 +3,9 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000
 const KEY = "gari-go.admin.session";
 
 export interface Session {
-  accessToken: string;
+  /** Kept only so old sessions in storage do not crash; the token lives in an
+   * httpOnly cookie now and the app never sees it. */
+  accessToken?: string;
   name: string;
   /** "*" for the owner account, otherwise the staff role's permissions */
   permissions?: string[];
@@ -29,14 +31,25 @@ export function clearSession(): void {
   window.localStorage.removeItem(KEY);
 }
 
+/** The CSRF token the API set, read from the readable cookie. */
+export function readCsrf(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("gari_csrf="));
+  return match ? decodeURIComponent(match.split("=")[1] ?? "") : "";
+}
+
 export async function apiFetch<T>(path: string, options: { method?: string; body?: unknown; session?: Session | null } = {}): Promise<T> {
   const session = options.session ?? readSession();
   const res = await fetch(`${API_URL}${path}`, {
     method: options.method ?? "GET",
+    credentials: "include",
     headers: {
       accept: "application/json",
       ...(options.body ? { "content-type": "application/json" } : {}),
-      ...(session ? { authorization: `Bearer ${session.accessToken}` } : {}),
+      // The session travels in an httpOnly cookie. The CSRF token is readable on
+      // purpose: the browser sends the cookie by itself, so a state-changing
+      // request has to prove it could read this value.
+      "x-csrf-token": readCsrf(),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
     cache: "no-store",
