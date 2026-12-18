@@ -13,6 +13,7 @@ import { MerchantModule } from "./modules/merchant/merchant.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { PricingModule } from "./modules/pricing/pricing.module";
+import { MediaModule } from "./modules/media/media.module";
 import { DriversModule } from "./modules/drivers/drivers.module";
 import { StaffModule } from "./modules/staff/staff.module";
 
@@ -28,6 +29,7 @@ import { StaffModule } from "./modules/staff/staff.module";
     PaymentsModule,
     PricingModule,
     DriversModule,
+    MediaModule,
     FinanceModule,
     AdminModule,
     StaffModule,

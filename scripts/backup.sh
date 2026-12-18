@@ -21,7 +21,8 @@ STAMP="$(date -u +%Y%m%d-%H%M%S)"
 DIR="$OUT_ROOT/backup-$STAMP"
 mkdir -p "$DIR"
 
-UPLOADS="$ROOT/services/api/public/uploads"
+# Outside every web root: seller documents are not served by URL at all.
+UPLOADS="$ROOT/var/uploads"
 
 echo "== database"
 pg_dump --format=custom --no-owner --no-privileges --file "$DIR/database.dump" "$PG_URL"
@@ -29,7 +30,7 @@ echo "   $(du -h "$DIR/database.dump" | cut -f1) database.dump"
 
 echo "== uploads"
 if [ -d "$UPLOADS" ]; then
-  tar -czf "$DIR/uploads.tar.gz" -C "$ROOT/services/api/public" uploads
+  tar -czf "$DIR/uploads.tar.gz" -C "$ROOT/var" uploads
   echo "   $(du -h "$DIR/uploads.tar.gz" | cut -f1) uploads.tar.gz"
 else
   # An empty archive is still a record that there was nothing to save, which is

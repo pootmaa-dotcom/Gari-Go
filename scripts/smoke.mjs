@@ -1354,7 +1354,11 @@ async function main() {
     expectStatus: 201,
   });
   check("a file name cannot carry a path with it", traversal.body?.fileName === "evil.pdf", String(traversal.body?.fileName));
-  check("and the stored path stays inside the uploads directory", String(traversal.body?.filePath ?? "").startsWith("verifications/"), String(traversal.body?.filePath));
+  check(
+    "and the stored path is relative, with no way out of the documents directory",
+    /^sellers\/[A-Za-z0-9]+\/[A-Za-z0-9-]+\.pdf$/.test(String(traversal.body?.filePath ?? "")),
+    String(traversal.body?.filePath),
+  );
 
   const download = await fetch(`${BASE}/merchant/verifications/COMMERCIAL_REGISTER/file`, {
     headers: { authorization: `Bearer ${ownerToken}` },
@@ -1375,6 +1379,56 @@ async function main() {
 
   const anonFile = await fetch(`${BASE}/merchant/verifications/COMMERCIAL_REGISTER/file`);
   check("the file is not readable without a session", anonFile.status === 401, String(anonFile.status));
+
+  // The security gate: the stored path must not be a URL. These are the checks
+  // that fail if a static directory is ever mounted again.
+  const storedPath = String(uploaded.body?.filePath ?? "");
+  const servedVariants = [
+    `/uploads/${storedPath}`,
+    `/uploads/uploads/${storedPath}`,
+    `/public/uploads/${storedPath}`,
+    `/media/${storedPath}`,
+    `/media/products/${storedPath}`,
+  ];
+  const leakStatuses = [];
+  for (const variant of servedVariants) {
+    const res = await fetch(`${BASE}${variant}`);
+    leakStatuses.push(`${variant.split("/")[1]}:${res.status}`);
+    check(`the stored file is not served at ${variant}`, res.status === 404, String(res.status));
+  }
+
+  // another seller must not reach this seller's document
+  const otherLogin = await call("POST", "/auth/login", { body: { phone: "+201000000002", password: "Passw0rd!23" }, expectStatus: 201 });
+  const otherDownload = await fetch(`${BASE}/merchant/verifications/COMMERCIAL_REGISTER/file`, {
+    headers: { authorization: `Bearer ${otherLogin.body?.accessToken}` },
+  });
+  check("another seller gets nothing", otherDownload.status === 404, String(otherDownload.status));
+
+  // a customer session must not reach it either
+  const customerDownload = await fetch(`${BASE}/merchant/verifications/COMMERCIAL_REGISTER/file`, {
+    headers: { authorization: `Bearer ${customerToken}` },
+  });
+  check("a customer session gets nothing", customerDownload.status === 403 || customerDownload.status === 401, String(customerDownload.status));
+
+  // an unknown field, and a document that was sent as a link, have no file
+  const unknownField = await fetch(`${BASE}/merchant/verifications/NO_SUCH_FIELD/file`, {
+    headers: { authorization: `Bearer ${ownerToken}` },
+  });
+  check("an unknown document has no file", unknownField.status === 400 || unknownField.status === 404, String(unknownField.status));
+  const linkDocument = await fetch(`${BASE}/merchant/verifications/TAX_CARD/file`, {
+    headers: { authorization: `Bearer ${ownerToken}` },
+  });
+  check("a document sent as a link has no file to stream", linkDocument.status === 404, String(linkDocument.status));
+
+  // the reviewer's route is the same gate from the other side
+  const reviewerUnknownMerchant = await fetch(`${BASE}/admin/merchants/no-such-merchant/verifications/COMMERCIAL_REGISTER/file`, {
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  check("the reviewer's route gives nothing for an unknown merchant", reviewerUnknownMerchant.status === 404, String(reviewerUnknownMerchant.status));
+  const merchantAsReviewer = await fetch(`${BASE}/admin/merchants/${merchantId}/verifications/COMMERCIAL_REGISTER/file`, {
+    headers: { authorization: `Bearer ${ownerToken}` },
+  });
+  check("a seller cannot use the reviewer's route", merchantAsReviewer.status === 403, String(merchantAsReviewer.status));
 
   // the link stays available as the alternative, and does not claim to be a file
   await call("POST", "/merchant/verifications/TAX_CARD", {

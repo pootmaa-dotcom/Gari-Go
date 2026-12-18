@@ -19,9 +19,10 @@ import { securityHeaders } from "./common/security-headers";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { cors: false });
-  // Product photos for Phase 1 live on local disk. Phase 2 swaps this for
-  // object storage (Cloudflare R2) behind the same imageUrl field.
-  app.useStaticAssets(join(process.cwd(), "public"), { prefix: "/uploads/" });
+  // No directory is served statically. Seller documents live outside the web
+  // root and are read only through the guarded endpoint; catalogue images have
+  // their own public route (see MediaController). A blanket static mount is how
+  // a national ID ends up fetchable by anyone who learns its path.
   app.setGlobalPrefix(process.env.API_GLOBAL_PREFIX ?? "api/v1");
   app.use(securityHeaders);
   // Product photos arrive as base64 in a JSON body; everything else stays small.

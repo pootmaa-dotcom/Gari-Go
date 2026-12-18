@@ -5,7 +5,7 @@ deferred. Updated at the end of every phase, shipped with the phase archive.
 
 Last updated: phase 8 (seller document uploads, consolidation).
 
-Test count: `./scripts/verify.sh` - **368 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
+Test count: `./scripts/verify.sh` - **380 passed, 0 failed**. `./scripts/verify-backup.sh` proves the backup path.
 
 ## Finished and verified
 
@@ -36,7 +36,7 @@ Test count: `./scripts/verify.sh` - **368 passed, 0 failed**. `./scripts/verify-
 | Payment webhook | Signature in constant time, replay window, unique fingerprint for retries, unknown order refused, raw event stored for replay, and a payment state that only moves forward: a `PAID` event after a refund is kept but ignored, and the order stays refunded |
 | Payment state | One field, shown the same to customer, merchant and admin; `REFUNDED` and `CANCELLED` are terminal, `FAILED` can be retried |
 | Payment fee | The same pricing pipeline adds the payment fee to card orders and never to cash; proven end to end on the two quotes |
-| Seller document uploads | A seller sends the paper as a file (PDF, JPEG or PNG, up to 5 MB) or as a link; the type is checked before a byte is read and the size while it is read; the bytes go to the uploads directory the backup already archives and the row keeps only where the file is. The seller reads the file back, the reviewer opens it with MERCHANTS_REVIEW, and neither a wrong type nor an oversized file is accepted. A restored backup serves the uploaded file back with the same hash. The row keeps the name the seller's own file had, and a name carrying a path is cut to its base |
+| Seller document uploads | A seller sends the paper as a file (PDF, JPEG or PNG, up to 5 MB) or as a link; the type is checked before a byte is read and the size while it is read; the bytes go to the uploads directory the backup already archives and the row keeps only where the file is. The seller reads the file back, the reviewer opens it with MERCHANTS_REVIEW, and neither a wrong type nor an oversized file is accepted. A restored backup serves the uploaded file back with the same hash. The row keeps the name the seller's own file had, and a name carrying a path is cut to its base. The files sit outside every web root (`var/uploads`), no directory is served statically, and reads go only through the guarded endpoint that checks the caller is the submitting seller or a reviewer |
 | Screens | Admin rate sheet, seller price preview, customer invoice before confirming, seller-type choice, admin driver and assignment screen, driver screen, customer order with the driver on it |
 | Ledger | Append-only, balanced double entry, zero lines never posted |
 | Selling only from the seller app | A customer account is refused on every seller route; the customer app has no seller route, link or invitation, checked by the suite |
@@ -47,7 +47,8 @@ Test count: `./scripts/verify.sh` - **368 passed, 0 failed**. `./scripts/verify-
 2. No 2FA, no session listing, no new-device alerts. The CSRF token is a double-submit cookie rather than a server-bound token.
 3. Uploaded documents sit in a local directory, not object storage, and there is no virus scan or image normalisation on them. Fine for one machine; a deployment needs both.
 4. Push notifications are not built, so nothing tells the customer or the driver that a status changed; the customer's order page refreshes itself every five seconds instead.
-5. Known cosmetic limitation: the file picker on the seller's documents screen is the browser's own control, so its label reads "Choose File / No file chosen" in English on an Arabic screen. Relabelling it means building a custom upload button; it does not affect what is uploaded, which the row shows by name, type and size.
+5. **Production gate, re-check on the real deployment.** Seller documents must never be reachable by URL. Locally this is proven: no static mount exists, the files live outside the web root, and the suite asserts that every static variant of the stored path is a 404, that an anonymous request is a 401, that another seller is a 404, and that the owner and a reviewer get the bytes. That proof has to be repeated against whatever actually serves the deployment (a reverse proxy with its own static rules, object storage with its own ACLs, a bucket someone makes public by accident). Do not treat the local result as covering it.
+6. Known cosmetic limitation: the file picker on the seller's documents screen is the browser's own control, so its label reads "Choose File / No file chosen" in English on an Arabic screen. Relabelling it means building a custom upload button; it does not affect what is uploaded, which the row shows by name, type and size.
 
 ## What needs him, and nothing else can settle
 

@@ -162,6 +162,8 @@ export class AdminController {
   @Get("merchants/:id/verifications/:field/file")
   @RequirePermission("MERCHANTS_REVIEW")
   async verificationFile(@Param("id") id: string, @Param("field") field: string, @Res() res: RawResponse) {
+    const allowed = ["NATIONAL_ID", "COMMERCIAL_REGISTER", "TAX_CARD", "BANK_ACCOUNT", "STORE_FRONT_PHOTO", "BUSINESS_LICENSE"];
+    if (!allowed.includes(field)) throw new NotFoundException("no document for that field");
     const row = await this.prisma.runAsPlatform((tx) =>
       tx.sellerVerification.findFirst({ where: { merchantId: id, field: field as never } }),
     );

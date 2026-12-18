@@ -15,7 +15,7 @@ coverage/
 prisma/*.db
 /downloads/
 
-# Runtime uploads: seller documents live here, inside the directory the
-# backup archives. They are data, not source, so they never enter the repo.
-services/api/public/uploads/*
-!services/api/public/uploads/.gitkeep
+# Runtime uploads: seller documents and catalogue images live under var/, which
+# is not a web root and is what the backup archives. They are data, not source.
+var/uploads/*
+!var/uploads/.gitkeep

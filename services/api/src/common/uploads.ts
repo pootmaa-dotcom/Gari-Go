@@ -17,8 +17,25 @@ export { ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES };
  * reads is the number the server enforces.
  */
 
+/**
+ * Where files live. Outside every web root on purpose: nothing under here is
+ * reachable by URL, so a seller's national ID cannot be fetched by whoever
+ * learns the path. Reads go through the guarded endpoints, which decide whether
+ * the caller is the seller who submitted it or a reviewer.
+ */
 export function uploadsRoot(): string {
-  return resolve(process.env.UPLOADS_DIR ?? join(__dirname, "..", "..", "public", "uploads"));
+  // dist/common -> dist -> api -> services -> repository root
+  return resolve(process.env.UPLOADS_DIR ?? join(__dirname, "..", "..", "..", "..", "var", "uploads"));
+}
+
+/** Seller documents: private, guarded endpoint only. */
+export function documentsRoot(): string {
+  return join(uploadsRoot(), "documents");
+}
+
+/** Product photos: public catalogue images, served by their own route. */
+export function photosRoot(): string {
+  return join(uploadsRoot(), "photos");
 }
 
 export function assertUploadType(contentType: string | undefined): { mime: string; ext: string } {
@@ -53,16 +70,16 @@ export async function readBodyWithLimit(stream: NodeJS.ReadableStream, maxBytes 
 
 /** Writes a file under `<uploads>/<area>/<owner>/<uuid><ext>` and returns the relative path. */
 export async function storeUpload(area: string, ownerId: string, ext: string, bytes: Buffer): Promise<string> {
-  const dir = join(uploadsRoot(), area, ownerId);
+  const dir = join(documentsRoot(), area, ownerId);
   mkdirSync(dir, { recursive: true });
   const name = `${randomUUID()}${ext}`;
   await writeFile(join(dir, name), bytes);
   return join(area, ownerId, name);
 }
 
-/** Resolves a stored relative path, refusing anything that escapes the uploads root. */
+/** Resolves a stored document path, refusing anything that escapes the documents root. */
 export function resolveUpload(relativePath: string): string | null {
-  const root = uploadsRoot();
+  const root = documentsRoot();
   const full = normalize(join(root, relativePath));
   if (!full.startsWith(root + "/")) return null;
   if (!existsSync(full)) return null;

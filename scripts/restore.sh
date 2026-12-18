@@ -46,7 +46,7 @@ pg_restore --clean --if-exists --no-owner --no-privileges --dbname "$PG_URL" "$D
 echo "   restored"
 
 echo "== uploads"
-UPLOADS="$ROOT/services/api/public"
+UPLOADS="$ROOT/var"
 mkdir -p "$UPLOADS"
 rm -rf "$UPLOADS/uploads"
 tar -xzf "$DIR/uploads.tar.gz" -C "$UPLOADS"

@@ -1,4 +1,12 @@
-import { ALLOWED_UPLOAD_TYPES, assertUploadType, readBodyWithLimit, resolveUpload, safeOriginalName, storeUpload } from "../../common/uploads";
+import {
+  ALLOWED_UPLOAD_TYPES,
+  assertUploadType,
+  photosRoot,
+  readBodyWithLimit,
+  resolveUpload,
+  safeOriginalName,
+  storeUpload,
+} from "../../common/uploads";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -227,7 +235,7 @@ export class MerchantService {
     const { mime, ext } = assertUploadType(contentType);
     const bytes = await readBodyWithLimit(body);
     const fileName = safeOriginalName(originalName);
-    const filePath = await storeUpload("verifications", merchantId, ext, bytes);
+    const filePath = await storeUpload("sellers", merchantId, ext, bytes);
 
     const updated = await this.prisma.runAsMerchant(merchantId, async (tx) => {
       const existing = await tx.sellerVerification.findFirst({ where: { merchantId, field: kind } });
@@ -261,6 +269,8 @@ export class MerchantService {
 
   /** The stored file for one document, for the seller who uploaded it. */
   async verificationFile(merchantId: string, field: string) {
+    const allowed = ["NATIONAL_ID", "COMMERCIAL_REGISTER", "TAX_CARD", "BANK_ACCOUNT", "STORE_FRONT_PHOTO", "BUSINESS_LICENSE"] as const;
+    if (!allowed.includes(field as (typeof allowed)[number])) throw new NotFoundException("no document for that field");
     const row = await this.prisma.runAsMerchant(merchantId, (tx) =>
       tx.sellerVerification.findFirst({ where: { merchantId, field: field as never } }),
     );
@@ -474,12 +484,14 @@ export class MerchantService {
     const buffer = Buffer.from(base64!, "base64");
     if (buffer.byteLength > 400_000) throw new BadRequestException("image must be smaller than 400 KB");
 
-    const dir = join(process.cwd(), "public", "uploads");
+    // catalogue images are public by nature; they get their own route, and the
+    // directory they sit in is not served wholesale
+    const dir = photosRoot();
     await mkdir(dir, { recursive: true });
     const filename = `${productId}-${randomUUID().slice(0, 8)}.${ext}`;
     await writeFile(join(dir, filename), buffer);
 
-    const imageUrl = `/uploads/${filename}`;
+    const imageUrl = `/media/products/${filename}`;
     await this.prisma.runAsMerchant(merchantId, async (tx) => {
       const product = await tx.product.findFirst({ where: { id: productId, merchantId } });
       if (!product) throw new NotFoundException("product not found");
