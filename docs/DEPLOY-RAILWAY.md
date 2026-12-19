@@ -91,6 +91,49 @@ match.
    `GARI_CONF_DIR` must hold an `api.env` with `DATABASE_URL_MIGRATE` in it. The
    scripts write `demo-credentials.txt` there, one line per role.
 
+## The seller dashboard (merchant-web)
+
+The console is hosted as a static site on Railway's edge: free, no container, no
+sleeping, no compute credit. Two things make that work.
+
+**Static export.** `apps/merchant-web/next.config.mjs` switches to
+`output: "export"` when `NEXT_OUTPUT=export`, which is how the hosted build is
+made. Without that variable the app builds and runs as a normal Next server for
+local work, so nothing about `pnpm dev` or `next start` changes.
+
+```bash
+cd apps/merchant-web
+NEXT_OUTPUT=export NEXT_PUBLIC_API_URL=https://<api host>/api/v1 pnpm build
+cd out && railway up --website --service merchant-web
+```
+
+`NEXT_PUBLIC_API_URL` is baked into the bundle at build time. That is the single
+place the API address is set for the dashboard, and moving it to a custom domain
+later is that variable plus a rebuild, nothing else.
+
+**Bearer tokens instead of cookies.** The API's session cookies are
+`SameSite=Lax`, which a browser never sends on a cross-site request, and
+`up.railway.app` is on the Public Suffix List, so the dashboard and the API are
+different sites even on the same platform. Cookie sign-in cannot work here, so
+the console signs in the way the mobile app does: the API returns
+`accessToken` and `refreshToken`, and every request carries
+`Authorization: Bearer`.
+
+Where the tokens live, and what it costs:
+
+| Token | Where | Why |
+| --- | --- | --- |
+| access token (15 min) | memory only | never written to disk |
+| refresh token (30 days) | memory, plus `sessionStorage` | a reload can re-establish the session without the password; it dies with the tab |
+
+`sessionStorage` is readable by any script that runs on the page, which is
+exactly what the httpOnly cookie design prevented. That is the price of hosting
+the console on a different site than the API; a custom domain pair
+(`app.example.com` + `api.example.com`) would let the cookie design come back.
+
+The dashboard's own origin must be in `WEB_ORIGIN` on the API service, comma
+separated, or the browser will refuse the requests.
+
 ## What does not apply from the Oracle kit
 
 - `install-server.sh`: nothing to install. No apt packages, no Caddy, no ufw, no

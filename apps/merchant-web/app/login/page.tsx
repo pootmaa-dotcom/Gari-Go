@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@gari-go/ui-web";
-import { API_URL, saveSession } from "@/lib/api";
+import { API_URL, saveSession, setTokens } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,15 +18,16 @@ export default function LoginPage() {
     try {
       const res = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ phone, password }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message ?? "تعذر تسجيل الدخول");
       const merchantId = body.user?.merchantIds?.[0];
       if (!merchantId) throw new Error("هذا الحساب غير مرتبط بمتجر");
-      // No token stored: the API set an httpOnly cookie.
+      // Bearer tokens: this console is served from a different site than the
+      // API, where its SameSite=Lax session cookie is never sent.
+      setTokens({ accessToken: body.accessToken, refreshToken: body.refreshToken });
       saveSession({ merchantId, name: body.user.fullName });
       router.replace("/");
     } catch (e) {

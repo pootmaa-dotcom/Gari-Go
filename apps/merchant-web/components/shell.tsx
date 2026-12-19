@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { apiFetch, clearSession, readSession, type Session } from "@/lib/api";
+import { SESSION_EXPIRED_EVENT, apiFetch, clearSession, clearTokens, hasTokens, readSession, type Session } from "@/lib/api";
 
 const TABS = [
   { href: "/", label: "الطلبات" },
@@ -37,8 +37,21 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
   }, [session]);
 
   useEffect(() => {
-    if (ready && !session && pathname !== "/login") router.replace("/login");
+    // No tokens means no session, even if the stored merchant name is still
+    // there: the name is not what authenticates a request.
+    if (ready && (!session || !hasTokens()) && pathname !== "/login") router.replace("/login");
   }, [ready, session, pathname, router]);
+
+  useEffect(() => {
+    // A refresh that fails mid-visit ends the session; go back and sign in
+    // instead of leaving the screen full of empty panels.
+    const onExpired = () => {
+      clearSession();
+      setSession(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
 
   // The tab row wraps, so every tab is on screen and the active one is never
   // off the edge. No scrolling is involved.
@@ -56,6 +69,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
           </div>
           <button
             onClick={() => {
+              clearTokens();
               clearSession();
               setSession(null);
               router.replace("/login");

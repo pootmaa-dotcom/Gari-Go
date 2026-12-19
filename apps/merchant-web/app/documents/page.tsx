@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { MAX_UPLOAD_MB, formatFileSize } from "@gari-go/shared";
 import { Ltr } from "@gari-go/ui-web";
-import { API_URL, apiFetch, readCsrf } from "@/lib/api";
+import { API_URL, apiFetch, authHeader } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
 type Document = {
@@ -50,12 +50,11 @@ export default function DocumentsPage() {
     try {
       const res = await fetch(`${API_URL}/merchant/verifications/${field}/file`, {
         method: "POST",
-        credentials: "include",
         headers: {
           "content-type": file.type || "application/octet-stream",
           // the original name, URI-encoded so a header carries it safely
           "x-file-name": encodeURIComponent(file.name),
-          "x-csrf-token": readCsrf(),
+          ...authHeader(),
         },
         body: await file.arrayBuffer(),
       });

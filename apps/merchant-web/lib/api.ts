@@ -2,10 +2,6 @@ import { arabicError } from "@gari-go/ui-web";
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
 export interface Session {
-  /** No longer used: the token is an httpOnly cookie the app cannot read. */
-  accessToken?: string;
-  /** No longer used: the refresh token is an httpOnly cookie too. */
-  refreshToken?: string;
   merchantId: string;
   name: string;
 }
@@ -31,11 +27,90 @@ export function clearSession(): void {
   window.localStorage.removeItem(KEY);
 }
 
-/** The CSRF token the API set, readable on purpose so it can be echoed back. */
-export function readCsrf(): string {
-  if (typeof document === "undefined") return "";
-  const match = document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("gari_csrf="));
-  return match ? decodeURIComponent(match.split("=")[1] ?? "") : "";
+/**
+ * Tokens for this console.
+ *
+ * The mobile app sends a bearer token, and this console now does the same: it is
+ * served from a different site than the API, where the API's SameSite=Lax
+ * session cookie is never sent, so cookie sign-in cannot work here at all.
+ *
+ * The access token stays in memory only. The refresh token is kept in
+ * sessionStorage as well, so a page reload can re-establish the session without
+ * a fresh password; sessionStorage dies with the tab. The cost of the whole
+ * arrangement, stated plainly: a script that runs on this page can read both,
+ * which the httpOnly cookie design prevented. Nothing else is stored.
+ */
+let accessToken: string | null = null;
+let refreshToken: string | null = null;
+const REFRESH_KEY = "gari-go.merchant.rt";
+/** Fired when a refresh fails, so the shell can send the user to sign in. */
+export const SESSION_EXPIRED_EVENT = "gari-go:session-expired";
+
+export function setTokens(tokens: { accessToken?: string; refreshToken?: string }): void {
+  if (tokens.accessToken) accessToken = tokens.accessToken;
+  if (tokens.refreshToken) {
+    refreshToken = tokens.refreshToken;
+    try {
+      window.sessionStorage.setItem(REFRESH_KEY, tokens.refreshToken);
+    } catch {
+      // A browser that refuses sessionStorage still works until the tab reloads.
+    }
+  }
+}
+
+export function clearTokens(): void {
+  accessToken = null;
+  refreshToken = null;
+  try {
+    window.sessionStorage.removeItem(REFRESH_KEY);
+  } catch {
+    /* nothing to clear */
+  }
+}
+
+function storedRefreshToken(): string | null {
+  if (refreshToken) return refreshToken;
+  try {
+    refreshToken = window.sessionStorage.getItem(REFRESH_KEY);
+  } catch {
+    refreshToken = null;
+  }
+  return refreshToken;
+}
+
+/** True when this tab can still talk to the API, with or without a refresh. */
+export function hasTokens(): boolean {
+  return Boolean(accessToken || storedRefreshToken());
+}
+
+export function authHeader(): Record<string, string> {
+  return accessToken ? { authorization: `Bearer ${accessToken}` } : {};
+}
+
+async function refreshSession(): Promise<boolean> {
+  const token = storedRefreshToken();
+  if (!token) return false;
+  try {
+    const res = await fetch(`${API_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ refreshToken: token }),
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const body = (await res.json()) as { accessToken?: string; refreshToken?: string };
+    if (!body.accessToken || !body.refreshToken) return false;
+    setTokens(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function expireSession(): void {
+  clearTokens();
+  clearSession();
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 }
 
 export async function apiFetch<T>(
@@ -43,18 +118,29 @@ export async function apiFetch<T>(
   options: { method?: string; body?: unknown; session?: Session | null } = {},
 ): Promise<T> {
   const session = options.session ?? readSession();
-  const res = await fetch(`${API_URL}${path}`, {
-    method: options.method ?? "GET",
-    credentials: "include",
-    headers: {
-      accept: "application/json",
-      ...(options.body ? { "content-type": "application/json" } : {}),
-      ...(session ? { "x-merchant-id": session.merchantId } : {}),
-      "x-csrf-token": readCsrf(),
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined,
-    cache: "no-store",
-  });
+  const send = () =>
+    fetch(`${API_URL}${path}`, {
+      method: options.method ?? "GET",
+      headers: {
+        accept: "application/json",
+        ...(options.body ? { "content-type": "application/json" } : {}),
+        ...authHeader(),
+        ...(session ? { "x-merchant-id": session.merchantId } : {}),
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache: "no-store",
+    });
+
+  let res = await send();
+  // An access token lives 15 minutes. One refresh and one retry, then the
+  // session is over: no loop, so a revoked account cannot spin here.
+  if (res.status === 401 && (await refreshSession())) {
+    res = await send();
+  }
+  if (res.status === 401) {
+    expireSession();
+    throw new Error("انتهت الجلسة، سجّل الدخول من جديد");
+  }
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
