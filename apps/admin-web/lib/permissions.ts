@@ -5,6 +5,8 @@ export const PERMISSION_LABEL_AR: Record<string, string> = {
   GEO_MANAGE: "إدارة المحافظات",
   FINANCE_VIEW: "عرض المالية",
   SETTLEMENTS_MANAGE: "إدارة التسويات",
+  ACCOUNTS_VIEW: "عرض الحسابات",
+  ACCOUNTS_MANAGE: "إدارة الحسابات وكلمات السر",
   STAFF_MANAGE: "إدارة الموظفين",
 };
 

@@ -20,6 +20,22 @@ export class AuthController {
   @Post("login")
   async login(@Body() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
     const tokens = await this.auth.login({ phone: body.phone, password: body.password });
+    // A forced password change has no session to put in a cookie yet.
+    if (!("mustChangePassword" in tokens)) setSessionCookies(res, tokens);
+    return tokens;
+  }
+
+  /**
+   * The change that follows an admin reset. Public because the caller has no
+   * session by design: the ticket from sign-in is the credential.
+   */
+  @Public()
+  @Post("password/forced")
+  async forcedPasswordChange(@Body() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.auth.forcedPasswordChange({
+      changeToken: body.changeToken,
+      newPassword: body.newPassword,
+    });
     setSessionCookies(res, tokens);
     return tokens;
   }

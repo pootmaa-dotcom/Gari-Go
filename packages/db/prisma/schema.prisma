@@ -260,6 +260,10 @@ model User {
   /// Bumped when a password changes: every access token issued before that
   /// carries an older number and stops working immediately.
   tokenVersion     Int       @default(0)
+  /// Set when someone else sets this account's password (support, admin).
+  /// Sign-in then hands out a change ticket instead of a session, so the
+  /// person chooses their own password before they can do anything.
+  mustChangePassword Boolean @default(false)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   deletedAt        DateTime?
@@ -1119,6 +1123,9 @@ model StaffAccount {
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
   tokenVersion     Int       @default(0)
+  /// Set when someone else sets this account's password; sign-in then forces
+  /// a change before any session is issued.
+  mustChangePassword Boolean @default(false)
   lastLoginAt      DateTime?
   deactivatedAt    DateTime?
   createdAt        DateTime  @default(now())

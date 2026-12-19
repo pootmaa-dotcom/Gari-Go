@@ -75,6 +75,11 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("orders");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set when the password was chosen by someone else (support, an admin). The
+  // API returns a change ticket instead of a session, and the person must pick
+  // their own password before anything else works.
+  const [changeToken, setChangeToken] = useState<string | null>(null);
+  const [nextPassword, setNextPassword] = useState("");
 
   const call = useCallback(
     async <T,>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> => {
@@ -108,6 +113,10 @@ export default function App() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body?.message ?? "تعذر تسجيل الدخول");
+      if (body?.mustChangePassword) {
+        setChangeToken(String(body.changeToken));
+        return;
+      }
       const merchantId = body?.user?.merchantIds?.[0];
       if (!merchantId) throw new Error("هذا الحساب ليس حساب تاجر");
       setSession({ accessToken: body.accessToken, merchantId, name: body.user.fullName });
@@ -116,6 +125,48 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function chooseNewPassword() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${apiUrl}/auth/password/forced`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ changeToken, newPassword: nextPassword }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body?.message ?? "تعذر تغيير كلمة السر");
+      const merchantId = body?.user?.merchantIds?.[0];
+      if (!merchantId) throw new Error("هذا الحساب ليس حساب تاجر");
+      setSession({ accessToken: body.accessToken, merchantId, name: body.user.fullName });
+      setChangeToken(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تغيير كلمة السر");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!session && changeToken) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#f1f5f9" }}>
+        <StatusBar style="dark" />
+        <ScrollView contentContainerStyle={{ padding: 20, gap: 10 }}>
+          <Text style={{ fontSize: 22, fontWeight: "900", textAlign: "right" }}>اختر كلمة سر جديدة</Text>
+          <Text style={{ color: "#64748b", textAlign: "right" }}>
+            كلمة السر التي عيّنها لك الدعم مؤقتة. اختر كلمة سر خاصة بك للمتابعة.
+          </Text>
+          <Text style={label}>كلمة السر الجديدة</Text>
+          <TextInput value={nextPassword} onChangeText={setNextPassword} secureTextEntry style={input} />
+          {error ? <Text style={{ color: "#dc2626", fontWeight: "700" }}>{error}</Text> : null}
+          <Pressable onPress={chooseNewPassword} disabled={busy || nextPassword.length < 8} style={[button, (busy || nextPassword.length < 8) && { opacity: 0.5 }]}>
+            <Text style={buttonText}>{busy ? "…" : "حفظ ومتابعة"}</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    );
   }
 
   if (!session) {

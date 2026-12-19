@@ -1,12 +1,23 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch, type Settings } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { apiFetch, clearSession, clearTokens, type Settings } from "@/lib/api";
 import { Shell } from "@/components/shell";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+
+  // Changing a password ends every session for the account, this one included,
+  // so the screen signs the person out and sends them back to sign in.
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwDone, setPwDone] = useState(false);
 
   const load = useCallback(() => {
     void apiFetch<Settings>("/merchant/settings").then(setSettings).catch(() => setSettings(null));
@@ -31,6 +42,29 @@ export default function SettingsPage() {
       load();
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function changePassword() {
+    setPwError(null);
+    if (next !== confirm) {
+      setPwError("الكلمتان غير متطابقتين");
+      return;
+    }
+    setPwBusy(true);
+    try {
+      await apiFetch("/auth/password", {
+        method: "POST",
+        body: { currentPassword: current, newPassword: next },
+      });
+      setPwDone(true);
+      clearTokens();
+      clearSession();
+      setTimeout(() => router.replace("/login"), 1200);
+    } catch (e) {
+      setPwError(e instanceof Error ? e.message : "تعذر تغيير كلمة السر");
+    } finally {
+      setPwBusy(false);
     }
   }
 
@@ -88,6 +122,46 @@ export default function SettingsPage() {
         <button disabled={busy} onClick={save} className="h-12 w-full rounded-xl bg-brand-600 text-sm font-bold text-ink-900 disabled:bg-ink-300">
           {saved ? "تم الحفظ ✓" : busy ? "…" : "حفظ الإعدادات"}
         </button>
+
+        <div className="rounded-2xl bg-white p-4 shadow-card">
+          <p className="text-sm font-bold">كلمة السر</p>
+          <p className="mb-2 text-[11px] text-ink-500">
+            تغييرها ينهي كل الجلسات المفتوحة لحسابك، ومنها هذه، وتسجيل الدخول من جديد بكلمة السر الجديدة.
+          </p>
+          <input
+            className="mb-2 h-11 w-full rounded-xl border border-ink-300 px-3 text-sm"
+            type="password"
+            dir="ltr"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            placeholder="كلمة السر الحالية"
+          />
+          <input
+            className="mb-2 h-11 w-full rounded-xl border border-ink-300 px-3 text-sm"
+            type="password"
+            dir="ltr"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            placeholder="كلمة السر الجديدة"
+          />
+          <input
+            className="h-11 w-full rounded-xl border border-ink-300 px-3 text-sm"
+            type="password"
+            dir="ltr"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            placeholder="تأكيد كلمة السر الجديدة"
+          />
+          {pwError ? <p className="mt-2 text-xs font-semibold text-danger">{pwError}</p> : null}
+          {pwDone ? <p className="mt-2 text-xs font-semibold text-success">تم التغيير. سجّل الدخول بكلمة السر الجديدة.</p> : null}
+          <button
+            disabled={pwBusy || next.length < 8 || current.length === 0}
+            onClick={changePassword}
+            className="mt-3 h-11 w-full rounded-xl bg-ink-900 text-sm font-bold text-white disabled:bg-ink-300"
+          >
+            {pwBusy ? "…" : "تغيير كلمة السر"}
+          </button>
+        </div>
       </div>
     </Shell>
   );

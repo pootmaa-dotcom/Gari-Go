@@ -11,6 +11,15 @@ export interface TokenPair {
   user: { id: string; fullName: string; role: string; phone: string; merchantIds: string[] };
 }
 
+/**
+ * What sign-in returns when the account's password was set by someone else:
+ * no session, only a ticket that can choose a new password.
+ */
+export interface PasswordChangeRequired {
+  mustChangePassword: true;
+  changeToken: string;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -35,7 +44,7 @@ export class AuthService {
     return this.issue(user.id);
   }
 
-  async login(input: { phone: unknown; password: unknown }): Promise<TokenPair> {
+  async login(input: { phone: unknown; password: unknown }): Promise<TokenPair | PasswordChangeRequired> {
     const phone = requireEgyptianPhone(input.phone);
     const password = requireString(input.password, "password", { max: 128 });
 
@@ -84,6 +93,20 @@ export class AuthService {
       }),
     );
     await this.audit.record({ action: "LOGIN_SUCCEEDED", entityType: "user", entityId: user.id, after: { phone } });
+
+    // Someone else set this password (support, an admin). The right answer is a
+    // ticket that can only change it, never a session: otherwise the person who
+    // set it keeps a working copy of the account's password.
+    if (user.mustChangePassword) {
+      await this.audit.record({
+        action: "LOGIN_PASSWORD_CHANGE_REQUIRED",
+        entityType: "user",
+        entityId: user.id,
+        after: { phone },
+      });
+      return { mustChangePassword: true, changeToken: this.tokens.signPasswordChange({ sub: user.id }) };
+    }
+
     return this.issue(user.id);
   }
 
@@ -111,12 +134,47 @@ export class AuthService {
         where: { id: userId },
         // Bumping the version invalidates every access token issued before now,
         // so the old session ends immediately rather than when the token expires.
-        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 } },
+        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 }, mustChangePassword: false },
       });
       await tx.refreshSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
     });
     await this.audit.record({ action: "PASSWORD_CHANGED", entityType: "user", entityId: userId });
     return { changed: true, otherSessionsRevoked: true };
+  }
+
+  /**
+   * The forced change that follows an admin reset. The caller holds only the
+   * change ticket from sign-in, so there is no current password to prove: the
+   * ticket is the proof. It ends every session and hands back a real session so
+   * the person does not sign in twice.
+   */
+  async forcedPasswordChange(input: { changeToken: unknown; newPassword: unknown }): Promise<TokenPair> {
+    const ticket = requireString(input.changeToken, "changeToken", { max: 4000 });
+    const next = requirePassword(input.newPassword);
+
+    let claims: { sub: string; staff: boolean };
+    try {
+      claims = this.tokens.verifyPasswordChange(ticket);
+    } catch {
+      throw new UnauthorizedException("this password change link has expired, sign in again");
+    }
+    if (claims.staff) throw new UnauthorizedException("this password change link is not for a user account");
+
+    const user = await this.prisma.runAsPlatform((tx) => tx.user.findUnique({ where: { id: claims.sub } }));
+    if (!user || !user.isActive) throw new UnauthorizedException("account is not active");
+    if (verifyPassword(next, user.passwordHash)) {
+      throw new BadRequestException("choose a password different from the one you were given");
+    }
+
+    await this.prisma.runAsPlatform(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 }, mustChangePassword: false },
+      });
+      await tx.refreshSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
+    await this.audit.record({ action: "PASSWORD_CHANGED_AFTER_RESET", entityType: "user", entityId: user.id });
+    return this.issue(user.id);
   }
 
   async refresh(refreshToken: unknown): Promise<TokenPair> {
@@ -129,6 +187,17 @@ export class AuthService {
     );
     if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) {
       throw new UnauthorizedException("refresh token is expired or revoked");
+    }
+    // An admin reset must not be survivable by an old refresh token either.
+    const owner = await this.prisma.runAsPlatform((tx) =>
+      tx.user.findUnique({ where: { id: session.userId }, select: { mustChangePassword: true, isActive: true } }),
+    );
+    if (!owner || !owner.isActive) throw new UnauthorizedException("account is not active");
+    if (owner.mustChangePassword) {
+      await this.prisma.runAsPlatform((tx) =>
+        tx.refreshSession.updateMany({ where: { userId: session.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+      );
+      throw new UnauthorizedException("a new password is required before signing in");
     }
     // Rotation: the old token dies with the new one.
     await this.prisma.runAsPlatform((tx) =>

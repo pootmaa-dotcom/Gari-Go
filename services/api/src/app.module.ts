@@ -4,6 +4,7 @@ import { PrismaModule } from "./common/prisma.module";
 import { AuthGuard, RolesGuard } from "./common/guards";
 import { ThrottleGuard } from "./common/throttle.guard";
 import { AdminModule } from "./modules/admin/admin.module";
+import { AccountsModule } from "./modules/accounts/accounts.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { FinanceModule } from "./modules/finance/finance.module";
@@ -32,6 +33,7 @@ import { StaffModule } from "./modules/staff/staff.module";
     MediaModule,
     FinanceModule,
     AdminModule,
+    AccountsModule,
     StaffModule,
   ],
   providers: [

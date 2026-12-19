@@ -14,7 +14,26 @@ export class StaffAuthController {
   @Post("login")
   async login(@Body() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
     const tokens = await this.staff.login(body.email, body.password);
-    setSessionCookies(res, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresIn: 900 });
+    if (!("mustChangePassword" in tokens)) {
+      setSessionCookies(res, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresIn: 900 });
+    }
+    return tokens;
+  }
+
+  /**
+   * The change that follows an admin reset. Public because the caller has no
+   * session by design: the ticket from sign-in is the credential.
+   */
+  @Public()
+  @Post("password/forced")
+  async forcedPasswordChange(@Body() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.staff.forcedPasswordChange({
+      changeToken: body.changeToken,
+      newPassword: body.newPassword,
+    });
+    if (!("mustChangePassword" in tokens)) {
+      setSessionCookies(res, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresIn: 900 });
+    }
     return tokens;
   }
 

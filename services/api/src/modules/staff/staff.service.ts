@@ -61,6 +61,19 @@ export class StaffService {
       }),
     );
 
+    // A password someone else set: a ticket to choose a new one, no session.
+    if (staff.mustChangePassword) {
+      await this.audit.record({
+        action: "STAFF_LOGIN_PASSWORD_CHANGE_REQUIRED",
+        entityType: "staff_account",
+        entityId: staff.id,
+      });
+      return {
+        mustChangePassword: true as const,
+        changeToken: this.tokens.signPasswordChange({ sub: staff.id, staff: true }),
+      };
+    }
+
     const accessToken = this.tokens.signAccess({
       sub: staff.id,
       role: "STAFF",
@@ -111,12 +124,49 @@ export class StaffService {
     await this.prisma.runAsPlatform(async (tx) => {
       await tx.staffAccount.update({
         where: { id: staffId },
-        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 } },
+        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 }, mustChangePassword: false },
       });
       await tx.staffSession.updateMany({ where: { staffId, revokedAt: null }, data: { revokedAt: new Date() } });
     });
     await this.audit.record({ action: "STAFF_PASSWORD_CHANGED", entityType: "staff_account", entityId: staffId });
     return { changed: true, otherSessionsRevoked: true };
+  }
+
+  /**
+   * The forced change after an admin reset. The ticket from sign-in is the only
+   * credential: no session exists yet, by design.
+   */
+  async forcedPasswordChange(input: { changeToken: unknown; newPassword: unknown }) {
+    const ticket = requireString(input.changeToken, "changeToken", { max: 4000 });
+    const next = requirePassword(input.newPassword);
+
+    let claims: { sub: string; staff: boolean };
+    try {
+      claims = this.tokens.verifyPasswordChange(ticket);
+    } catch {
+      throw new UnauthorizedException("this password change link has expired, sign in again");
+    }
+    if (!claims.staff) throw new UnauthorizedException("this password change link is not for a staff account");
+
+    const staff = await this.prisma.runAsPlatform((tx) =>
+      tx.staffAccount.findUnique({ where: { id: claims.sub }, include: { role: true } }),
+    );
+    if (!staff || !staff.isActive) throw new UnauthorizedException("staff account is not active");
+    if (verifyPassword(next, staff.passwordHash)) {
+      throw new BadRequestException("choose a password different from the one you were given");
+    }
+
+    await this.prisma.runAsPlatform(async (tx) => {
+      await tx.staffAccount.update({
+        where: { id: staff.id },
+        data: { passwordHash: hashPassword(next), tokenVersion: { increment: 1 }, mustChangePassword: false },
+      });
+      await tx.staffSession.updateMany({ where: { staffId: staff.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
+    await this.audit.record({ action: "STAFF_PASSWORD_CHANGED_AFTER_RESET", entityType: "staff_account", entityId: staff.id });
+
+    // Signed in straight away, on the new password.
+    return this.login(staff.email, next);
   }
 
   async refresh(refreshToken: unknown) {
@@ -131,6 +181,12 @@ export class StaffService {
       throw new UnauthorizedException("refresh token is expired or revoked");
     }
     if (!session.staff.isActive) throw new UnauthorizedException("staff account is not active");
+    if (session.staff.mustChangePassword) {
+      await this.prisma.runAsPlatform((tx) =>
+        tx.staffSession.updateMany({ where: { staffId: session.staff.id, revokedAt: null }, data: { revokedAt: new Date() } }),
+      );
+      throw new UnauthorizedException("a new password is required before signing in");
+    }
 
     await this.prisma.runAsPlatform((tx) =>
       tx.staffSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } }),
@@ -140,6 +196,9 @@ export class StaffService {
       role: "STAFF",
       typ: "staff",
       email: session.staff.email,
+      // Without this a refreshed token looks like version 0 and is rejected the
+      // moment the account has ever changed its password.
+      tv: session.staff.tokenVersion,
     });
     const next = this.tokens.newRefreshToken();
     await this.prisma.runAsPlatform((tx) =>

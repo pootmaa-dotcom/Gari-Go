@@ -13,6 +13,7 @@ const TABS = [
   { href: "/finance", label: "المالية", permission: "FINANCE_VIEW" },
   { href: "/geo", label: "المحافظات", permission: "GEO_MANAGE" },
   { href: "/zones", label: "مناطق التوصيل", permission: "GEO_MANAGE" },
+  { href: "/accounts", label: "الحسابات", permission: "ACCOUNTS_VIEW" },
   { href: "/users", label: "المستخدمون", permission: "STAFF_MANAGE" },
   { href: "/staff", label: "الموظفون", permission: "STAFF_MANAGE" },
   { href: "/roles", label: "الأدوار", permission: "STAFF_MANAGE" },

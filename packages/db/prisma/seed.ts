@@ -365,7 +365,7 @@ async function main() {
   const roleSeeds: Array<[string, string, string, string[]]> = [
     ["orders-clerk", "موظف طلبات", "Orders clerk", ["ORDERS_VIEW", "ORDERS_MANAGE"]],
     ["merchant-reviewer", "مراجع متاجر", "Merchant reviewer", ["MERCHANTS_REVIEW", "ORDERS_VIEW"]],
-    ["support", "دعم فني", "Support", ["ORDERS_VIEW", "MERCHANTS_REVIEW"]],
+    ["support", "دعم فني", "Support", ["ORDERS_VIEW", "MERCHANTS_REVIEW", "ACCOUNTS_VIEW", "ACCOUNTS_MANAGE"]],
     ["accountant", "محاسب", "Accountant", ["FINANCE_VIEW", "SETTLEMENTS_MANAGE"]],
   ];
   for (const [key, nameAr, nameEn, permissions] of roleSeeds) {
