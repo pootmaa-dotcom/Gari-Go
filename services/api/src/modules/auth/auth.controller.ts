@@ -40,6 +40,11 @@ export class AuthController {
     return { loggedOut: true };
   }
 
+  // Public on purpose: the whole point of a refresh token is that it is the
+  // credential, presented when the access token is already gone. Requiring a
+  // bearer here made every refresh fail with 401, so a client could never get
+  // past the access token's 15 minutes.
+  @Public()
   @Post("refresh")
   refresh(@Body() body: Record<string, unknown>) {
     return this.auth.refresh(body.refreshToken);
