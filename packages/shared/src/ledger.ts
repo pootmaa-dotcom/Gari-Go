@@ -103,12 +103,17 @@ export function postCodDelivery(input: {
   const platformDiscountSupport =
     customerTotalMinor - merchantNetMinor - commissionMinor - deliveryFeeMinor;
 
-  const lines: LedgerLineInput[] = [
-    { accountType: "CASH_IN_TRANSIT", direction: "DEBIT", amountMinor: customerTotalMinor },
-    { accountType: "MERCHANT_PAYABLE", merchantId: input.merchantId, direction: "CREDIT", amountMinor: merchantNetMinor },
-    { accountType: "PLATFORM_REVENUE", direction: "CREDIT", amountMinor: commissionMinor },
-    { accountType: "DELIVERY_PAYABLE", direction: "CREDIT", amountMinor: deliveryFeeMinor },
-  ];
+  // A zero line is not a fact. With no commission rule configured the platform
+  // charges nothing, and a zero-amount revenue line would both break the
+  // ledger's positive-amount rule and imply a rate that does not exist.
+  const lines: LedgerLineInput[] = (
+    [
+      { accountType: "CASH_IN_TRANSIT", direction: "DEBIT", amountMinor: customerTotalMinor },
+      { accountType: "MERCHANT_PAYABLE", merchantId: input.merchantId, direction: "CREDIT", amountMinor: merchantNetMinor },
+      { accountType: "PLATFORM_REVENUE", direction: "CREDIT", amountMinor: commissionMinor },
+      { accountType: "DELIVERY_PAYABLE", direction: "CREDIT", amountMinor: deliveryFeeMinor },
+    ] as LedgerLineInput[]
+  ).filter((line) => line.amountMinor > 0);
   if (platformDiscountSupport > 0) {
     lines.push({
       accountType: "PLATFORM_REVENUE",
@@ -157,23 +162,65 @@ export function postSettlementPaid(input: {
   };
 }
 
+/**
+ * A refund is a new entry that reverses the order's money in the same
+ * proportions it was booked, priced from the order's own snapshot. The original
+ * delivery entry is never edited.
+ *
+ * Money leaves the platform's collected cash and comes back out of the three
+ * places it went: the merchant's payable, platform revenue (the commission it
+ * took), and delivery payable.
+ */
 export function postRefund(input: {
   merchantId: string;
   orderId: string;
-  amountMinor: Minor;
+  refundId: string;
+  merchantShareMinor: Minor;
+  commissionShareMinor: Minor;
+  deliveryShareMinor: Minor;
   occurredAt: Date;
 }): JournalEntryInput {
-  const lines: LedgerLineInput[] = [
-    { accountType: "CUSTOMER_REFUND_CLEARING", direction: "DEBIT", amountMinor: input.amountMinor },
-    { accountType: "MERCHANT_PAYABLE", merchantId: input.merchantId, direction: "DEBIT", amountMinor: input.amountMinor },
-  ];
+  const total = input.merchantShareMinor + input.commissionShareMinor + input.deliveryShareMinor;
+  if (total <= 0) throw new Error("a refund must move a positive amount");
+
+  const lines: LedgerLineInput[] = (
+    [
+      { accountType: "MERCHANT_PAYABLE", merchantId: input.merchantId, direction: "DEBIT", amountMinor: input.merchantShareMinor },
+      { accountType: "PLATFORM_REVENUE", direction: "DEBIT", amountMinor: input.commissionShareMinor },
+      { accountType: "DELIVERY_PAYABLE", direction: "DEBIT", amountMinor: input.deliveryShareMinor },
+      { accountType: "CASH_IN_TRANSIT", direction: "CREDIT", amountMinor: total },
+    ] as LedgerLineInput[]
+  ).filter((line) => line.amountMinor > 0);
+
   assertBalanced(lines);
   return {
     kind: "REFUND_ISSUED",
-    sourceType: "order",
-    sourceId: input.orderId,
+    sourceType: "refund",
+    sourceId: input.refundId,
     memo: "Refund issued to customer",
     occurredAt: input.occurredAt,
     lines,
   };
 }
+
+/**
+ * How a refund splits, taken from the order that was priced: the same
+ * proportions the money was booked in. Never from today's rules.
+ */
+export function refundShares(input: {
+  refundMinor: Minor;
+  orderTotalMinor: Minor;
+  merchantNetMinor: Minor;
+  commissionMinor: Minor;
+  deliveryFeeMinor: Minor;
+}): { merchantShareMinor: Minor; commissionShareMinor: Minor; deliveryShareMinor: Minor } {
+  const { refundMinor, orderTotalMinor } = input;
+  if (orderTotalMinor <= 0) throw new Error("order total must be positive to refund");
+  if (refundMinor > orderTotalMinor) throw new Error("refund exceeds what was collected");
+  const part = (share: Minor) => Math.round((refundMinor * share) / orderTotalMinor);
+  const merchantShareMinor = part(input.merchantNetMinor);
+  const commissionShareMinor = part(input.commissionMinor);
+  const deliveryShareMinor = refundMinor - merchantShareMinor - commissionShareMinor;
+  return { merchantShareMinor, commissionShareMinor, deliveryShareMinor };
+}
+

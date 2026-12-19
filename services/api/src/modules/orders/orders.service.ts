@@ -1,13 +1,16 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   assertTransition,
-  computeCommission,
   computeOrderTotals,
-  DEFAULT_COMMISSION_RULE,
+  computePriceBreakdown,
   type OrderStatus as SharedOrderStatus,
+  type SellerType,
 } from "@gari-go/shared";
+import { cardPaymentsEnabled, cardPaymentsOffReason } from "../../common/payments.config";
 import { PrismaService } from "../../common/prisma.service";
 import { FinanceService } from "../finance/finance.service";
+import { PricingService } from "../pricing/pricing.service";
+import { GeoService } from "../geo/geo.service";
 import { money, iso } from "../../common/serialize";
 import { requireEnum, requireInt, requireString } from "../../common/validation";
 
@@ -31,6 +34,8 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly finance: FinanceService,
+    private readonly geo: GeoService,
+    private readonly pricing: PricingService,
   ) {}
 
   async create(customerId: string, input: CreateOrderInput) {
@@ -40,10 +45,10 @@ export class OrdersService {
       "CASH_ON_DELIVERY",
       "KASHIER_CARD",
     ] as const);
-    if (paymentMethod === "KASHIER_CARD") {
-      // Card payments exist in the data model, but the gateway is not wired in
-      // Phase 0. Refuse rather than silently taking an unpaid order.
-      throw new BadRequestException("card payments are not enabled yet; use CASH_ON_DELIVERY");
+    if (paymentMethod === "KASHIER_CARD" && !cardPaymentsEnabled()) {
+      // Off by default, and refused rather than silently taking an order that
+      // nobody can pay for. The flag, not the code, decides.
+      throw new BadRequestException(`card payments are not available: ${cardPaymentsOffReason()}`);
     }
     const items = this.normalizeItems(input.items);
     const customerNote =
@@ -101,6 +106,9 @@ export class OrdersService {
     // Delivery fee comes from the merchant's zone that covers the address.
     // A zone on a city covers every district inside it, so the lookup walks the
     // administrative tree from the address upwards instead of matching one id.
+    const deliverable = await this.geo.assertDeliverable(address.adminUnitId);
+    if (!deliverable.ok) throw new BadRequestException(deliverable.reason);
+
     const chain = await this.unitChain(address.adminUnitId);
     const zone = await this.prisma.runAsPlatform((tx) =>
       tx.deliveryZone.findFirst({
@@ -125,12 +133,24 @@ export class OrdersService {
       merchantDiscountMinor: 0,
     });
 
-    const commissionRule = await this.commissionRuleFor(merchant.id);
-    const commission = computeCommission(commissionRule, {
+    // One pipeline decides the money: the same function the seller preview and
+    // the customer invoice use. A fee kind with no configured rule contributes
+    // no line, so an unconfigured platform charges nothing and the order still
+    // goes through - it is never blocked and never charged a guessed rate.
+    const sellerType = (merchant.sellerType ?? "BUSINESS") as SellerType;
+    const rules = await this.pricing.rulesFor(merchant.id);
+    const breakdown = computePriceBreakdown({
       itemsSubtotalMinor: totals.itemsSubtotalMinor,
-      merchantNetMinor: totals.merchantNetMinor,
       deliveryFeeMinor: totals.deliveryFeeMinor,
+      sellerType,
+      categoryId: null,
+      paymentMethod,
+      rules,
     });
+    const commissionLine = breakdown.lines.find((line) => line.kind === "PLATFORM_COMMISSION");
+    const commissionRateBps = commissionLine
+      ? (rules.find((rule) => rule.id === commissionLine.ruleId)?.rateBps ?? 0)
+      : 0;
 
     const codeSeq = await this.prisma.runAsPlatform((tx) =>
       tx.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('order_code_seq') AS nextval`,
@@ -152,10 +172,19 @@ export class OrdersService {
           itemsSubtotalMinor: BigInt(totals.itemsSubtotalMinor),
           deliveryFeeMinor: BigInt(totals.deliveryFeeMinor),
           discountMinor: BigInt(totals.discountMinor),
-          totalMinor: BigInt(totals.customerTotalMinor),
-          commissionRateBps: commission.rateBps,
-          commissionMinor: BigInt(commission.commissionMinor),
-          merchantNetMinor: BigInt(totals.merchantNetMinor - commission.commissionMinor),
+          totalMinor: BigInt(breakdown.customerTotalMinor),
+          commissionRateBps,
+          commissionMinor: BigInt(commissionLine?.amountMinor ?? 0),
+          merchantNetMinor: BigInt(breakdown.sellerNetMinor),
+          sellerTypeAtOrder: sellerType,
+          pricingSnapshot: {
+            ...breakdown,
+            sellerType,
+            categoryId: null,
+            paymentMethod,
+            pricedAt: new Date().toISOString(),
+            ruleIds: breakdown.lines.map((line) => line.ruleId),
+          } as never,
           customerNote: customerNote ?? null,
           idempotencyKey: input.idempotencyKey ?? null,
           items: { create: lines },
@@ -200,16 +229,37 @@ export class OrdersService {
   }
 
   async forCustomer(customerId: string, orderId: string) {
+    // The order is read in customer scope; the merchant's name is public data
+    // read separately, because the merchants table is not visible to a customer
+    // session (row level security would refuse the join).
     const order = await this.prisma.runAsCustomer(customerId, (tx) =>
       tx.order.findFirst({
         where: { id: orderId, customerId },
-        include: { items: true, statusEvents: { orderBy: { createdAt: "asc" } }, merchant: { select: { nameAr: true, nameEn: true } } },
+        include: { items: true, statusEvents: { orderBy: { createdAt: "asc" } } },
       }),
     );
     if (!order) throw new NotFoundException("order not found");
+
+    const merchant = await this.prisma.runAsPlatform((tx) =>
+      tx.merchant.findUnique({ where: { id: order.merchantId }, select: { nameAr: true, nameEn: true } }),
+    );
+
+    // The driver's name and phone appear only once someone is assigned: the
+    // customer needs to know who is coming, and nothing before that.
+    const delivery = await this.prisma.runAsPlatform((tx) =>
+      tx.delivery.findUnique({
+        where: { orderId: order.id },
+        include: { driver: { include: { user: { select: { fullName: true, phone: true } } } } },
+      }),
+    );
+    const driver = delivery?.driver
+      ? { fullName: delivery.driver.user.fullName, phone: delivery.driver.user.phone, status: delivery.status }
+      : null;
+
     return {
       ...this.toDto(order),
-      merchant: { nameAr: order.merchant.nameAr, nameEn: order.merchant.nameEn },
+      merchant: { nameAr: merchant?.nameAr ?? "", nameEn: merchant?.nameEn ?? "" },
+      driver,
       items: order.items.map((i) => ({
         id: i.id,
         nameAr: i.nameArSnapshot,
@@ -226,6 +276,87 @@ export class OrdersService {
     };
   }
 
+  /**
+   * The invoice before the order exists: the same lines, the same pipeline, no
+   * side effects. What the customer confirms is what gets written.
+   */
+  async quote(customerId: string, input: { merchantSlug: unknown; addressId: unknown; items: unknown; paymentMethod: unknown }) {
+    const merchantSlug = requireString(input.merchantSlug, "merchantSlug", { max: 80 });
+    const addressId = requireString(input.addressId, "addressId", { max: 40 });
+    const paymentMethod = requireEnum(input.paymentMethod ?? "CASH_ON_DELIVERY", "paymentMethod", [
+      "CASH_ON_DELIVERY",
+      "KASHIER_CARD",
+    ] as const);
+    const items = this.normalizeItems(input.items);
+
+    const merchant = await this.prisma.runAsPlatform((tx) =>
+      tx.merchant.findUnique({ where: { slug: merchantSlug }, include: { branches: { where: { isActive: true } } } }),
+    );
+    if (!merchant || merchant.status !== "ACTIVE") throw new NotFoundException("merchant not found");
+    if (!merchant.branches[0]) throw new BadRequestException("merchant has no active branch");
+
+    const address = await this.prisma.runAsCustomer(customerId, (tx) =>
+      tx.address.findFirst({ where: { id: addressId, customerId }, include: { adminUnit: true } }),
+    );
+    if (!address) throw new NotFoundException("address not found");
+
+    const products = await this.prisma.runAsPlatform((tx) =>
+      tx.product.findMany({ where: { id: { in: items.map((i) => i.productId) }, merchantId: merchant.id } }),
+    );
+    const productById = new Map(products.map((p) => [p.id, p]));
+
+    let subtotal = 0;
+    const lines = items.map((item) => {
+      const product = productById.get(item.productId);
+      if (!product || !product.isActive || product.status !== "ACTIVE") {
+        throw new BadRequestException(`product ${item.productId} is not available`);
+      }
+      const lineTotal = Number(product.priceMinor) * item.quantity;
+      subtotal += lineTotal;
+      return {
+        productId: product.id,
+        nameAr: product.nameAr,
+        nameEn: product.nameEn,
+        unitPriceMinor: Number(product.priceMinor),
+        quantity: item.quantity,
+        lineTotalMinor: lineTotal,
+      };
+    });
+
+    const deliverable = await this.geo.assertDeliverable(address.adminUnitId);
+    if (!deliverable.ok) throw new BadRequestException(deliverable.reason);
+
+    const chain = await this.unitChain(address.adminUnitId);
+    const zone = await this.prisma.runAsPlatform((tx) =>
+      tx.deliveryZone.findFirst({
+        where: { merchantId: merchant.id, isActive: true, adminUnitId: { in: chain } },
+        include: { feeRules: { where: { isActive: true }, orderBy: { priority: "desc" } } },
+      }),
+    );
+    const rule = zone?.feeRules.find(
+      (r) => subtotal >= Number(r.minOrderMinor) && (r.maxOrderMinor === null || subtotal <= Number(r.maxOrderMinor)),
+    );
+    if (!zone || !rule) throw new BadRequestException("this merchant does not deliver to that address");
+
+    const deliveryFeeMinor = Number(rule.feeMinor);
+    const sellerType = (merchant.sellerType ?? "BUSINESS") as SellerType;
+    const rules = await this.pricing.rulesFor(merchant.id);
+    const breakdown = computePriceBreakdown({
+      itemsSubtotalMinor: subtotal,
+      deliveryFeeMinor,
+      sellerType,
+      categoryId: null,
+      paymentMethod,
+      rules,
+    });
+
+    return {
+      merchant: { slug: merchant.slug, nameAr: merchant.nameAr, nameEn: merchant.nameEn },
+      items: lines,
+      ...breakdown,
+    };
+  }
+
   async listForCustomer(customerId: string) {
     const orders = await this.prisma.runAsCustomer(customerId, (tx) =>
       tx.order.findMany({ where: { customerId }, orderBy: { placedAt: "desc" }, take: 50 }),
@@ -234,7 +365,14 @@ export class OrdersService {
   }
 
   /** Merchant side: move an order through the state machine. */
-  async updateStatus(merchantId: string, orderId: string, nextStatusRaw: unknown, actorId: string, note?: string) {
+  async updateStatus(
+    merchantId: string,
+    orderId: string,
+    nextStatusRaw: unknown,
+    actorId: string,
+    note?: string,
+    actorType: "CUSTOMER" | "MERCHANT" | "ADMIN" | "DRIVER" | "SYSTEM" = "MERCHANT",
+  ) {
     const nextStatus = requireString(nextStatusRaw, "status", { max: 40 });
 
     return this.prisma.runAsMerchant(merchantId, async (tx) => {
@@ -265,7 +403,7 @@ export class OrdersService {
           orderId: order.id,
           fromStatus: order.status,
           toStatus: nextStatus as never,
-          actorType: "MERCHANT",
+          actorType: actorType as never,
           actorId,
           note: note ?? null,
         },
@@ -329,27 +467,6 @@ export class OrdersService {
     return chain;
   }
 
-  private async commissionRuleFor(merchantId: string) {
-    const rule = await this.prisma.runAsPlatform((tx) =>
-      tx.commissionRule.findFirst({
-        where: {
-          OR: [{ merchantId }, { scope: "PLATFORM" }],
-          effectiveTo: null,
-          effectiveFrom: { lte: new Date() },
-        },
-        orderBy: [{ merchantId: "desc" }, { effectiveFrom: "desc" }],
-      }),
-    );
-    if (!rule) return DEFAULT_COMMISSION_RULE;
-    return {
-      rateBps: rule.rateBps,
-      fixedFeeMinor: Number(rule.fixedFeeMinor),
-      basis: rule.basis as "GOODS_SUBTOTAL" | "GOODS_PLUS_DELIVERY",
-      maxFeeMinor: rule.maxFeeMinor === null ? null : Number(rule.maxFeeMinor),
-      minFeeMinor: rule.minFeeMinor === null ? null : Number(rule.minFeeMinor),
-    };
-  }
-
   private normalizeItems(raw: unknown): NormalizedItem[] {
     if (!Array.isArray(raw) || raw.length === 0) {
       throw new BadRequestException("items must be a non-empty array");
@@ -379,6 +496,7 @@ export class OrdersService {
     commissionMinor: bigint;
     merchantNetMinor: bigint;
     commissionRateBps: number;
+    pricingSnapshot?: unknown;
     placedAt: Date;
   }) {
     return {
@@ -394,6 +512,8 @@ export class OrdersService {
       commissionMinor: money(order.commissionMinor),
       commissionRateBps: order.commissionRateBps,
       merchantNetMinor: money(order.merchantNetMinor),
+      // the exact breakdown the customer was quoted, frozen at order time
+      pricingSnapshot: order.pricingSnapshot ?? null,
       createdAt: iso(order.placedAt),
     };
   }

@@ -9,6 +9,7 @@ import {
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { eventFingerprint, extractMerchantOrderId, mapKashierStatus, verifySignature } from "@gari-go/shared/server";
+import { canMovePayment, type PaymentState } from "@gari-go/shared";
 import { PrismaService } from "../../common/prisma.service";
 
 export interface WebhookResult {
@@ -133,12 +134,35 @@ export class PaymentsService {
     }
 
     const mapped = mapKashierStatus(scalar["status"] ?? scalar["paymentStatus"]);
+    const target: PaymentState =
+      mapped === "PAID" ? "PAID" : mapped === "FAILED" ? "FAILED" : mapped === "CANCELLED" ? "CANCELLED" : "PENDING";
+
+    // Money already given back cannot become captured again. A refunded order
+    // that receives a late PAID event keeps its refund: the event is stored,
+    // marked ignored, and answered with 200 so the gateway does not retry it
+    // forever. Nothing about the order or the payment changes.
+    const current = (order.paymentStatus ?? "PENDING") as PaymentState;
+    if (!canMovePayment(current, target)) {
+      await this.prisma.runAsPlatform((tx) =>
+        tx.paymentWebhookEvent.update({
+          where: { id: eventId },
+          data: {
+            status: "IGNORED",
+            processedAt: new Date(),
+            processingError: `order is ${current}; a ${target} event cannot move it`,
+          },
+        }),
+      );
+      this.logger.warn(`ignored ${target} event for order ${order.code}: payment is ${current}`);
+      return { status: "ignored", reason: `order is ${current}`, orderId: order.id };
+    }
+
     await this.prisma.runAsMerchant(order.merchantId, async (tx) => {
       await tx.payment.updateMany({
         where: { orderId: order.id, provider: "KASHIER" },
         data: {
           providerRef: scalar["transactionId"] ?? null,
-          status: mapped === "PAID" ? "PAID" : mapped === "FAILED" ? "FAILED" : mapped === "CANCELLED" ? "CANCELLED" : "PENDING",
+          status: target,
           capturedAt: mapped === "PAID" ? new Date() : null,
           failureReason: mapped === "FAILED" ? (scalar["failureReason"] ?? "declined") : null,
           rawStatus: scalar["status"] ?? null,
@@ -146,7 +170,7 @@ export class PaymentsService {
       });
       await tx.order.update({
         where: { id: order.id },
-        data: { paymentStatus: mapped === "PAID" ? "PAID" : mapped === "FAILED" ? "FAILED" : order.paymentStatus },
+        data: { paymentStatus: target },
       });
       await tx.paymentWebhookEvent.update({
         where: { id: eventId },

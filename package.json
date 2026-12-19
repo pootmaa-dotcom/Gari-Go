@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "description": "Gari Go - multi-vendor marketplace for Egypt (web, mobile, central API, one PostgreSQL database)",
   "packageManager": "pnpm@9.12.0",
-  "engines": { "node": ">=20.11" },
+  "engines": {
+    "node": ">=20.11"
+  },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
@@ -16,7 +18,12 @@
     "db:reset": "pnpm --filter @gari-go/db reset",
     "api:dev": "pnpm --filter @gari-go/api dev",
     "smoke": "node scripts/smoke.mjs",
-    "clean": "turbo run clean && rm -rf node_modules"
+    "clean": "turbo run clean && rm -rf node_modules",
+    "api:start": "node --env-file=.env services/api/dist/main.js",
+    "web:customer": "pnpm --filter @gari-go/customer-web start",
+    "web:merchant": "pnpm --filter @gari-go/merchant-web start",
+    "web:admin": "pnpm --filter @gari-go/admin-web start",
+    "web:driver": "pnpm --filter @gari-go/driver-web start"
   },
   "devDependencies": {
     "turbo": "2.3.3",

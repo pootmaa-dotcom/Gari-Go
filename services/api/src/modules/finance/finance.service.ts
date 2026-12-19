@@ -3,7 +3,9 @@ import { Prisma, type LedgerAccount } from "@prisma/client";
 import {
   assertBalanced,
   postCodDelivery,
+  postRefund,
   postSettlementPaid,
+  refundShares,
   type JournalEntryInput,
   type LedgerAccountType,
 } from "@gari-go/shared";
@@ -121,6 +123,98 @@ export class FinanceService {
     });
   }
 
+  /**
+   * Refund a delivered order, fully or partly. Priced from the order's own
+   * snapshot, posted as its own reversing entry, and it may push the merchant's
+   * balance negative: that is the honest record when the money has already been
+   * settled, and the next settlement absorbs it.
+   */
+  async refund(input: {
+    orderId: string;
+    amountMinor: number;
+    reason?: string | null;
+    issuedBy?: string | null;
+    issuedByEmail?: string | null;
+  }) {
+    const order = await this.prisma.runAsPlatform((tx) =>
+      tx.order.findUnique({ where: { id: input.orderId }, include: { refunds: true } }),
+    );
+    if (!order) throw new NotFoundException("order not found");
+    if (order.status !== "DELIVERED") {
+      throw new BadRequestException("only a delivered order can be refunded; nothing was collected before that");
+    }
+    const already = order.refunds.reduce((sum, refund) => sum + refund.amountMinor, 0n);
+    const collected = order.totalMinor;
+    const remaining = collected - already;
+    if (remaining <= 0n) throw new BadRequestException("this order has already been refunded in full");
+    const amount = BigInt(input.amountMinor);
+    if (amount <= 0n) throw new BadRequestException("a refund must be a positive amount");
+    if (amount > remaining) {
+      throw new BadRequestException(`refund exceeds what is left to refund: ${remaining}`);
+    }
+
+    const shares = refundShares({
+      refundMinor: Number(amount),
+      orderTotalMinor: Number(order.totalMinor),
+      merchantNetMinor: Number(order.merchantNetMinor),
+      commissionMinor: Number(order.commissionMinor),
+      deliveryFeeMinor: Number(order.deliveryFeeMinor),
+    });
+
+    const refund = await this.prisma.runAsPlatform(async (tx) => {
+      const created = await tx.refund.create({
+        data: {
+          orderId: order.id,
+          merchantId: order.merchantId,
+          amountMinor: amount,
+          merchantShareMinor: BigInt(shares.merchantShareMinor),
+          commissionShareMinor: BigInt(shares.commissionShareMinor),
+          deliveryShareMinor: BigInt(shares.deliveryShareMinor),
+          reason: input.reason ?? null,
+          issuedBy: input.issuedBy ?? null,
+          issuedByEmail: input.issuedByEmail ?? null,
+        },
+      });
+
+      const entry = postRefund({
+        merchantId: order.merchantId,
+        orderId: order.id,
+        refundId: created.id,
+        merchantShareMinor: shares.merchantShareMinor,
+        commissionShareMinor: shares.commissionShareMinor,
+        deliveryShareMinor: shares.deliveryShareMinor,
+        occurredAt: created.occurredAt,
+      });
+      await this.post(tx, entry);
+
+      await tx.merchantBalance.updateMany({
+        where: { merchantId: order.merchantId, currency: "EGP" },
+        data: { availableMinor: { decrement: BigInt(shares.merchantShareMinor) } },
+      });
+
+      const refundedTotal = already + amount;
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          paymentStatus: refundedTotal >= collected ? "REFUNDED" : "PARTIALLY_REFUNDED",
+        },
+      });
+
+      return created;
+    });
+
+    return {
+      id: refund.id,
+      orderId: order.id,
+      amountMinor: Number(refund.amountMinor),
+      merchantShareMinor: Number(refund.merchantShareMinor),
+      commissionShareMinor: Number(refund.commissionShareMinor),
+      deliveryShareMinor: Number(refund.deliveryShareMinor),
+      refundedTotalMinor: Number(already + amount),
+      remainingMinor: Number(remaining - amount),
+    };
+  }
+
   async balance(merchantId: string) {
     const balance = await this.prisma.runAsMerchant(merchantId, (tx) =>
       tx.merchantBalance.findUnique({ where: { merchantId_currency: { merchantId, currency: "EGP" } } }),
@@ -134,6 +228,40 @@ export class FinanceService {
       lifetimeCommissionMinor: money(balance?.lifetimeCommissionMinor ?? 0n),
       lifetimeSettledMinor: money(balance?.lifetimeSettledMinor ?? 0n),
       lastEntryAt: iso(balance?.lastEntryAt ?? null),
+    };
+  }
+
+  /**
+   * Replay the merchant's ledger from zero and compare with the stored balance.
+   * This is the test the finance design promises: if the two disagree, some
+   * code changed a balance without posting an entry.
+   */
+  async replay(merchantId: string) {
+    const [lines, balance] = await Promise.all([
+      this.prisma.runAsPlatform((tx) =>
+        tx.ledgerLine.findMany({
+          where: { merchantId },
+          include: { account: { select: { type: true } } },
+        }),
+      ),
+      this.prisma.runAsPlatform((tx) =>
+        tx.merchantBalance.findUnique({ where: { merchantId_currency: { merchantId, currency: "EGP" } } }),
+      ),
+    ]);
+
+    const totals: Record<string, number> = {};
+    for (const line of lines) {
+      const signed = line.direction === "CREDIT" ? Number(line.amountMinor) : -Number(line.amountMinor);
+      totals[line.account.type] = (totals[line.account.type] ?? 0) + signed;
+    }
+    const payable = totals.MERCHANT_PAYABLE ?? 0;
+    const stored = Number(balance?.availableMinor ?? 0n);
+    return {
+      merchantId,
+      lineCount: lines.length,
+      replayedPayableMinor: payable,
+      storedAvailableMinor: stored,
+      matches: payable === stored,
     };
   }
 
@@ -235,13 +363,37 @@ export class FinanceService {
     };
   }
 
-  async markSettlementPaid(settlementId: string, actorId: string) {
+  /**
+   * Approval is its own step, with its own actor. Nothing is paid out of a
+   * settlement the owner has not approved, and the approval is in the audit
+   * trail with the person who gave it.
+   */
+  async approveSettlement(settlementId: string, actorId: string) {
     const settlement = await this.prisma.runAsPlatform((tx) =>
       tx.settlement.findUnique({ where: { id: settlementId } }),
     );
     if (!settlement) throw new NotFoundException("settlement not found");
-    if (settlement.status !== "APPROVED" && settlement.status !== "PENDING_APPROVAL") {
-      throw new ConflictException(`settlement is ${settlement.status}`);
+    if (settlement.status !== "PENDING_APPROVAL") {
+      throw new ConflictException(`settlement is ${settlement.status}, not waiting for approval`);
+    }
+    const updated = await this.prisma.runAsPlatform((tx) =>
+      tx.settlement.update({
+        where: { id: settlementId },
+        data: { status: "APPROVED", approvedById: actorId, approvedAt: new Date() },
+      }),
+    );
+    return { id: updated.id, status: updated.status, netMinor: money(updated.netMinor) };
+  }
+
+  async markSettlementPaid(settlementId: string, actorId: string, payoutReference?: string | null) {
+    const settlement = await this.prisma.runAsPlatform((tx) =>
+      tx.settlement.findUnique({ where: { id: settlementId } }),
+    );
+    if (!settlement) throw new NotFoundException("settlement not found");
+    // Approval comes first, always: a payout cannot skip the step that records
+    // who approved it.
+    if (settlement.status !== "APPROVED") {
+      throw new ConflictException(`settlement is ${settlement.status}; it must be approved before it is paid`);
     }
 
     await this.prisma.runAsMerchant(settlement.merchantId, async (tx) => {
@@ -254,7 +406,12 @@ export class FinanceService {
       await this.post(tx, entry);
       await tx.settlement.update({
         where: { id: settlement.id },
-        data: { status: "PAID", paidAt: new Date(), approvedById: actorId },
+        data: {
+          status: "PAID",
+          paidAt: new Date(),
+          approvedById: settlement.approvedById ?? actorId,
+          payoutReference: payoutReference ?? null,
+        },
       });
       await tx.merchantBalance.update({
         where: { merchantId_currency: { merchantId: settlement.merchantId, currency: "EGP" } },

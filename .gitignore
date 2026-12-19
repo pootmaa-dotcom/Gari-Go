@@ -14,3 +14,8 @@ coverage/
 *.tsbuildinfo
 prisma/*.db
 /downloads/
+
+# Runtime uploads: seller documents and catalogue images live under var/, which
+# is not a web root and is what the backup archives. They are data, not source.
+var/uploads/*
+!var/uploads/.gitkeep

@@ -1,0 +1,15 @@
+# Caddy reverse proxy for the Gari Go API. Installed to /etc/caddy/Caddyfile
+# with __GARI_HOST__ replaced by the value in /etc/gari-go/deploy.env.
+# Caddy fetches a real certificate for the hostname automatically.
+__GARI_HOST__ {
+	encode zstd gzip
+
+	# Seller documents must never be reachable as files. The API serves them
+	# only through guarded endpoints, and this blocks the obvious guesses too.
+	@neverPath path /uploads/* /var/* /srv/* /files/* /documents/*
+	respond @neverPath 404
+
+	reverse_proxy 127.0.0.1:4000 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

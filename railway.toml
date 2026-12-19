@@ -1,0 +1,23 @@
+# Railway deployment for the Gari Go API.
+#
+# This is the file the Railway service builds from. The Oracle VM kit in
+# docs/DEPLOY-ORACLE-VM.md targets systemd and Caddy; this file is the Railway
+# equivalent, and docs/DEPLOY-RAILWAY.md is its runbook.
+#
+# Mapping from the VM kit:
+#   deploy-app.sh  -> Dockerfile (install, prisma generate, build shared + api)
+#   systemd unit   -> Railway runs the container and restarts it on failure
+#   Caddy          -> Railway's edge terminates TLS and routes to $PORT
+#
+# Migrations and the seed are NOT run here. They are run once against the
+# database, so a redeploy cannot reset the rotated demo password.
+
+[build]
+builder = "DOCKERFILE"
+
+[deploy]
+startCommand = "node services/api/dist/main.js"
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10

@@ -8,7 +8,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANTS: Record<NonNullable<ButtonProps["variant"]>, string> = {
-  primary: "bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-300",
+  primary: "bg-brand-600 text-ink-900 hover:bg-brand-700 disabled:bg-ink-200 disabled:text-ink-500",
   secondary: "bg-white text-ink-900 border border-ink-300 hover:bg-ink-100",
   ghost: "text-ink-700 hover:bg-ink-100",
   danger: "bg-red-600 text-white hover:bg-red-700",

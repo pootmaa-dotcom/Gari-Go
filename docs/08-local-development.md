@@ -51,6 +51,10 @@ without a password: set the password in your deployment's secret store.
 | Phone | Password | Role |
 | --- | --- | --- |
 | +201200000001 | Passw0rd!23 | customer |
+
+> These passwords are for local work. A deployed host generates a different one
+> for all four accounts (`/etc/gari-go/demo-credentials.txt`, printed once by
+> `deploy-app.sh`); see `docs/DEPLOY-ORACLE-VM.md`.
 | +201000000001 | Passw0rd!23 | merchant owner (Sohag Fresh Market) |
 | +201000000002 | Passw0rd!23 | merchant owner (El Manshaa Pharmacy) |
 | +201200000009 | Passw0rd!23 | platform admin |

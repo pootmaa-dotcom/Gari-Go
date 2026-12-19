@@ -78,10 +78,13 @@ async function ensureAdminUnit(data: {
 async function main() {
   console.log("seeding governorates...");
   for (const [code, isoCode, nameEn, nameAr, region] of GOVERNORATES) {
+    // Only Sohag starts visible and open. Every other governorate is seeded but
+    // hidden until the owner switches it on from the admin console.
+    const enabled = code === 19;
     await prisma.governorate.upsert({
       where: { code },
-      update: { isoCode, nameEn, nameAr, region },
-      create: { code, isoCode, nameEn, nameAr, region },
+      update: { isoCode, nameEn, nameAr, region, isVisible: enabled, isOpen: enabled },
+      create: { code, isoCode, nameEn, nameAr, region, isVisible: enabled, isOpen: enabled },
     });
   }
   const count = await prisma.governorate.count();
@@ -90,44 +93,54 @@ async function main() {
   const sohag = await prisma.governorate.findUniqueOrThrow({ where: { code: 19 } });
 
   console.log("seeding Sohag geography...");
-  const sohagCity = await ensureAdminUnit({
+  // Three levels, all data: governorate -> markaz (قسم/مركز) -> neighborhood (حي).
+  // Visibility and open/closed are the owner's switches, never derived from
+  // whether merchants exist. Starter data, editable from the admin console.
+  const sohagMarkaz = await ensureAdminUnit({
     governorateId: sohag.id,
     parentId: null,
-    level: "CITY",
-    nameEn: "Sohag City",
-    nameAr: "مدينة سوهاج",
-    slug: "sohag-city",
-    path: "/sohag/sohag-city",
+    level: "MARKAZ",
+    nameEn: "Sohag Markaz",
+    nameAr: "قسم سوهاج",
+    slug: "sohag-markaz",
+    path: "/sohag/sohag-markaz",
     centroidLat: 26.5591,
     centroidLng: 31.6957,
   });
-  const manshaa = await ensureAdminUnit({
+  const manshaaMarkaz = await ensureAdminUnit({
     governorateId: sohag.id,
     parentId: null,
-    level: "CITY",
-    nameEn: "El Manshaa",
-    nameAr: "المنشأة",
-    slug: "el-manshaa",
-    path: "/sohag/el-manshaa",
+    level: "MARKAZ",
+    nameEn: "El Manshaa Markaz",
+    nameAr: "مركز المنشأة",
+    slug: "el-manshaa-markaz",
+    path: "/sohag/el-manshaa-markaz",
     centroidLat: 26.4769,
     centroidLng: 31.8031,
   });
 
-  const districts: Array<[string, string, string]> = [
-    ["Al Shahid District", "حي الشهيد", "al-shahid"],
-    ["Al Zohour District", "حي الزهور", "al-zohour"],
-    ["Al Kawthar District", "حي الكوثر", "al-kawthar"],
+  for (const markaz of [sohagMarkaz, manshaaMarkaz]) {
+    await prisma.adminUnit.update({ where: { id: markaz.id }, data: { isVisible: true, isOpen: true } });
+  }
+
+  const neighborhoods: Array<[string, string, string, string, boolean]> = [
+    ["Al Kawthar", "حي الكوثر", "al-kawthar", sohagMarkaz.id, true],
+    ["Al Zohour", "حي الزهور", "al-zohour", sohagMarkaz.id, true],
+    ["Al Shahid", "حي الشهيد", "al-shahid", sohagMarkaz.id, false],
+    ["El Manshaa El Gedida", "حي المنشأة الجديدة", "el-manshaa-gedida", manshaaMarkaz.id, true],
+    ["Al Thawra", "حي الثورة", "al-thawra", manshaaMarkaz.id, false],
   ];
-  for (const [nameEn, nameAr, slug] of districts) {
-    await ensureAdminUnit({
+  for (const [nameEn, nameAr, slug, parentId, isVisible] of neighborhoods) {
+    const unit = await ensureAdminUnit({
       governorateId: sohag.id,
-      parentId: sohagCity.id,
-      level: "DISTRICT",
+      parentId,
+      level: "NEIGHBORHOOD",
       nameEn,
       nameAr,
       slug,
-      path: `/sohag/sohag-city/${slug}`,
+      path: `/sohag/${slug}`,
     });
+    await prisma.adminUnit.update({ where: { id: unit.id }, data: { isVisible, isOpen: true } });
   }
 
   const kawthar = await prisma.adminUnit.findFirstOrThrow({
@@ -135,12 +148,8 @@ async function main() {
   });
 
   console.log("seeding commission rule...");
-  const existingPlatformRule = await prisma.commissionRule.findFirst({ where: { scope: "PLATFORM", effectiveTo: null } });
-  if (!existingPlatformRule) {
-    await prisma.commissionRule.create({
-      data: { scope: "PLATFORM", rateBps: 1000, basis: "GOODS_SUBTOTAL", fixedFeeMinor: 0n },
-    });
-  }
+  // No commission rule is seeded. Every rate in this system is a number the
+  // owner types in; a shipped 10% default would be an invented price.
 
   console.log("seeding merchants...");
   const merchantSeeds = [
@@ -151,12 +160,13 @@ async function main() {
       nameAr: "سوق سوهاج الطازج",
       phone: "+201000000001",
       email: "fresh@example.com",
-      adminUnitId: sohagCity.id,
-      commissionBps: 1000,
+      adminUnitId: sohagMarkaz.id,
       products: [
-        { sku: "FR-001", nameEn: "Tomatoes 1kg", nameAr: "طماطم ١ كجم", price: 2500n, stock: 120 },
-        { sku: "FR-002", nameEn: "Potatoes 1kg", nameAr: "بطاطس ١ كجم", price: 1800n, stock: 200 },
-        { sku: "FR-003", nameEn: "Baladi Bread 5 pack", nameAr: "عيش بلدي ٥ أرغفة", price: 1000n, stock: 80 },
+        // Latin digits in names: Arabic-Indic digits in a product name read as
+        // "0" in the app font next to a quantity, which looks like a wrong number
+        { sku: "FR-001", nameEn: "Tomatoes 1kg", nameAr: "طماطم 1 كجم", price: 2500n, stock: 120 },
+        { sku: "FR-002", nameEn: "Potatoes 1kg", nameAr: "بطاطس 1 كجم", price: 1800n, stock: 200 },
+        { sku: "FR-003", nameEn: "Baladi Bread 5 pack", nameAr: "عيش بلدي 5 أرغفة", price: 1000n, stock: 80 },
       ],
     },
     {
@@ -166,11 +176,10 @@ async function main() {
       nameAr: "صيدلية المنشأة",
       phone: "+201000000002",
       email: "pharmacy@example.com",
-      adminUnitId: manshaa.id,
-      commissionBps: 800,
+      adminUnitId: manshaaMarkaz.id,
       products: [
-        { sku: "PH-001", nameEn: "Paracetamol 500mg", nameAr: "باراسيتامول ٥٠٠ مجم", price: 1500n, stock: 300 },
-        { sku: "PH-002", nameEn: "Vitamin C 1000mg", nameAr: "فيتامين سي ١٠٠٠", price: 6500n, stock: 60 },
+        { sku: "PH-001", nameEn: "Paracetamol 500mg", nameAr: "باراسيتامول 500 مجم", price: 1500n, stock: 300 },
+        { sku: "PH-002", nameEn: "Vitamin C 1000mg", nameAr: "فيتامين سي 1000", price: 6500n, stock: 60 },
       ],
     },
   ];
@@ -190,7 +199,6 @@ async function main() {
         status: "ACTIVE",
         governorateId: sohag.id,
         adminUnitId: seed.adminUnitId,
-        defaultCommissionBps: seed.commissionBps,
         approvedAt: new Date(),
       },
     });
@@ -205,7 +213,7 @@ async function main() {
         adminUnitId: seed.adminUnitId,
         nameEn: `${seed.nameEn} - Main`,
         nameAr: `${seed.nameAr} - الفرع الرئيسي`,
-        addressLine: "Al Thawra Street",
+        addressLine: "شارع الثورة",
         phone: seed.phone,
       },
     });
@@ -281,7 +289,7 @@ async function main() {
     create: {
       phone: "+201200000001",
       email: "customer@example.com",
-      fullName: "Demo Customer",
+      fullName: "عميل تجريبي",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "CUSTOMER",
       isPhoneVerified: true,
@@ -293,7 +301,7 @@ async function main() {
     update: {},
     create: {
       phone: "+201000000001",
-      fullName: "Fresh Market Owner",
+      fullName: "صاحب سوق سوهاج الطازج",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "MERCHANT_USER",
       isPhoneVerified: true,
@@ -304,7 +312,7 @@ async function main() {
     update: {},
     create: {
       phone: "+201000000002",
-      fullName: "Pharmacy Owner",
+      fullName: "صاحب صيدلية المنشأة",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "MERCHANT_USER",
       isPhoneVerified: true,
@@ -327,7 +335,7 @@ async function main() {
     update: {},
     create: {
       phone: "+201200000009",
-      fullName: "Platform Admin",
+      fullName: "مدير المنصة",
       passwordHash: hashPassword("Passw0rd!23"),
       role: "ADMIN",
       isPhoneVerified: true,
@@ -341,7 +349,7 @@ async function main() {
         customerId: customer.id,
         adminUnitId: kawthar.id,
         label: "Home",
-        street: "Al Thawra Street",
+        street: "شارع الثورة",
         building: "12",
         floor: "3",
         apartment: "7",
@@ -353,11 +361,148 @@ async function main() {
     });
   }
 
+  console.log("seeding staff roles...");
+  const roleSeeds: Array<[string, string, string, string[]]> = [
+    ["orders-clerk", "موظف طلبات", "Orders clerk", ["ORDERS_VIEW", "ORDERS_MANAGE"]],
+    ["merchant-reviewer", "مراجع متاجر", "Merchant reviewer", ["MERCHANTS_REVIEW", "ORDERS_VIEW"]],
+    ["support", "دعم فني", "Support", ["ORDERS_VIEW", "MERCHANTS_REVIEW", "ACCOUNTS_VIEW", "ACCOUNTS_MANAGE"]],
+    ["accountant", "محاسب", "Accountant", ["FINANCE_VIEW", "SETTLEMENTS_MANAGE"]],
+  ];
+  for (const [key, nameAr, nameEn, permissions] of roleSeeds) {
+    await prisma.staffRole.upsert({
+      where: { key },
+      update: { nameAr, nameEn, permissions },
+      create: { key, nameAr, nameEn, permissions, isSystem: true },
+    });
+  }
+
   await prisma.platformSetting.upsert({
     where: { key: "platform.name" },
     update: { value: { en: "Gari Go", ar: "جاري جو" } },
     create: { key: "platform.name", value: { en: "Gari Go", ar: "جاري جو" } },
   });
+
+  // A few demo orders so the console and the merchant screen have something to
+  // show on a fresh install. They are demo data, not test residue: three orders
+  // in flight, none delivered, so no money is owed and no ledger entry exists
+  // for them yet. The smoke test's own rows are wiped by the reset in
+  // scripts/verify.sh, which is why this block lives here and not there.
+  console.log("seeding demo orders...");
+  const demoCustomer = await prisma.user.findUnique({ where: { phone: "+201200000001" } });
+  const demoAddress = demoCustomer
+    ? await prisma.address.findFirst({ where: { customerId: demoCustomer.id } })
+    : null;
+  if (demoCustomer && demoAddress) {
+    const demoOrders: Array<{
+      code: string;
+      merchantIndex: number;
+      status: "AWAITING_MERCHANT" | "CONFIRMED" | "OUT_FOR_DELIVERY";
+      lines: Array<{ sku: string; quantity: number }>;
+      note?: string;
+    }> = [
+      { code: "GG-1001", merchantIndex: 0, status: "AWAITING_MERCHANT", lines: [{ sku: "FR-001", quantity: 2 }, { sku: "FR-003", quantity: 1 }] },
+      { code: "GG-1002", merchantIndex: 0, status: "OUT_FOR_DELIVERY", lines: [{ sku: "FR-002", quantity: 3 }], note: "اتصل قبل الوصول" },
+      { code: "GG-1003", merchantIndex: 1, status: "CONFIRMED", lines: [{ sku: "PH-001", quantity: 1 }, { sku: "PH-002", quantity: 1 }] },
+    ];
+
+    for (const demo of demoOrders) {
+      const existing = await prisma.order.findUnique({ where: { code: demo.code } });
+      if (existing) continue;
+      const merchantId = merchantIds[demo.merchantIndex]!;
+      const branch = await prisma.merchantBranch.findFirst({ where: { merchantId } });
+      const zone = await prisma.deliveryZone.findFirst({ where: { merchantId } });
+      const products = await prisma.product.findMany({ where: { merchantId, sku: { in: demo.lines.map((l) => l.sku) } } });
+      if (!branch || products.length === 0) continue;
+
+      const lines = demo.lines
+        .map((line) => {
+          const product = products.find((p) => p.sku === line.sku);
+          if (!product) return null;
+          return {
+            productId: product.id,
+            nameArSnapshot: product.nameAr,
+            nameEnSnapshot: product.nameEn,
+            unitPriceMinor: product.priceMinor,
+            quantity: line.quantity,
+            lineTotalMinor: product.priceMinor * BigInt(line.quantity),
+          };
+        })
+        .filter((line): line is NonNullable<typeof line> => line !== null);
+
+      const subtotal = lines.reduce((sum, line) => sum + line.lineTotalMinor, 0n);
+      const deliveryFeeMinor = subtotal >= 20000n ? 0n : 1500n;
+      // no commission is written on demo orders: there is no configured rate,
+      // and a made-up one here would be exactly the invented number we forbid
+      const commissionBps = 0;
+      const commissionMinor = 0n;
+
+      await prisma.order.create({
+        data: {
+          code: demo.code,
+          customerId: demoCustomer.id,
+          merchantId,
+          branchId: branch.id,
+          addressId: demoAddress.id,
+          zoneId: zone?.id ?? null,
+          status: demo.status,
+          itemsSubtotalMinor: subtotal,
+          deliveryFeeMinor,
+          totalMinor: subtotal + deliveryFeeMinor,
+          commissionRateBps: commissionBps,
+          commissionMinor,
+          merchantNetMinor: subtotal - commissionMinor,
+          customerNote: demo.note ?? null,
+          confirmedAt: demo.status === "AWAITING_MERCHANT" ? null : new Date(),
+          items: { create: lines },
+          statusEvents: {
+            create: [
+              { toStatus: "AWAITING_MERCHANT", actorType: "CUSTOMER", actorId: demoCustomer.id, note: "تم استلام الطلب" },
+              ...(demo.status === "AWAITING_MERCHANT"
+                ? []
+                : [{ toStatus: demo.status, actorType: "MERCHANT" as const, note: null }]),
+            ],
+          },
+        },
+      });
+    }
+  }
+
+  // Seller types are chosen by the seller at registration; the demo merchants
+  // are businesses because that is what their paperwork says. Nothing is
+  // inferred for a real seller: the column stays null until they pick.
+  await prisma.merchant.updateMany({ where: { slug: "sohag-fresh-market" }, data: { sellerType: "BUSINESS" } });
+  await prisma.merchant.updateMany({ where: { slug: "manshaa-pharmacy" }, data: { sellerType: "BUSINESS" } });
+
+  // What each kind of seller has to hand over before they can sell. This is
+  // data: the owner edits it from the console, and changing it changes the
+  // registration flow without a deploy.
+  console.log("seeding seller requirements...");
+  const requirementSeeds: Array<[string, string, string, string, number]> = [
+    ["BUSINESS", "COMMERCIAL_REGISTER", "السجل التجاري", "Commercial register", 1],
+    ["BUSINESS", "TAX_CARD", "البطاقة الضريبية", "Tax card", 2],
+    ["BUSINESS", "NATIONAL_ID", "بطاقة الرقم القومي للمالك", "Owner national ID", 3],
+    ["BUSINESS", "BANK_ACCOUNT", "حساب بنكي باسم النشاط", "Business bank account", 4],
+    ["INDIVIDUAL", "NATIONAL_ID", "بطاقة الرقم القومي", "National ID", 1],
+    ["INDIVIDUAL", "BANK_ACCOUNT", "حساب بنكي أو محفظة باسمك", "Bank account or wallet", 2],
+  ];
+  for (const [sellerType, field, labelAr, labelEn, sortOrder] of requirementSeeds) {
+    await prisma.sellerVerificationRequirement.upsert({
+      where: { sellerType_field: { sellerType: sellerType as never, field: field as never } },
+      update: { labelAr, labelEn, sortOrder, isActive: true },
+      create: {
+        sellerType: sellerType as never,
+        field: field as never,
+        labelAr,
+        labelEn,
+        sortOrder,
+        isRequired: true,
+        isActive: true,
+      },
+    });
+  }
+
+  // No fee or tax rule is seeded on purpose. Every rate in this system is a
+  // number the owner types in; a shipped default would be an invented rate.
 
   console.log("seed complete");
 }

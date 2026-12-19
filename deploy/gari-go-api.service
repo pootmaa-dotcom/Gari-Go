@@ -1,0 +1,30 @@
+# systemd unit for the Gari Go API. Installed to
+# /etc/systemd/system/gari-go-api.service by scripts/deploy/install-server.sh.
+[Unit]
+Description=Gari Go API
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=garigo
+Group=garigo
+WorkingDirectory=/srv/gari-go
+EnvironmentFile=/etc/gari-go/api.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /srv/gari-go/services/api/dist/main.js
+Restart=always
+RestartSec=3
+# The uploads directory is the only place this process may write.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/gari-go/uploads
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

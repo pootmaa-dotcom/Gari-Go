@@ -20,6 +20,16 @@ export class OrdersController {
     });
   }
 
+  @Post("quote")
+  quote(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    return this.orders.quote(user.userId, {
+      merchantSlug: body.merchantSlug,
+      addressId: body.addressId,
+      items: body.items,
+      paymentMethod: body.paymentMethod,
+    });
+  }
+
   @Get()
   list(@CurrentUser() user: AuthUser) {
     return this.orders.listForCustomer(user.userId);
