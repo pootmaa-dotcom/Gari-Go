@@ -1,8 +1,8 @@
-# Gari Go API image for Railway.
+# Gari Go API image.
 #
-# Not part of the upstream repository: it exists in the local checkout that
-# `railway up` uploads, because the repository's deploy kit builds on a VM with
-# systemd and Caddy. This file replaces that build and run step.
+# The Railway service builds from this file, which replaces the VM kit's
+# install-server.sh + deploy-app.sh build step. docs/DEPLOY-RAILWAY.md is the
+# runbook; the Oracle VM kit in docs/DEPLOY-ORACLE-VM.md does not use it.
 #
 # One stage on purpose: the Prisma client is generated here and must survive
 # into the runtime, and a second stage would have to copy pnpm's symlinked

@@ -1,7 +1,8 @@
-# Railway deployment for the Gari Go API (phase-4-merged).
+# Railway deployment for the Gari Go API.
 #
-# Carried in the local checkout that `railway up` uploads, not committed
-# upstream: the repository's deploy kit targets a VM with systemd and Caddy.
+# This is the file the Railway service builds from. The Oracle VM kit in
+# docs/DEPLOY-ORACLE-VM.md targets systemd and Caddy; this file is the Railway
+# equivalent, and docs/DEPLOY-RAILWAY.md is its runbook.
 #
 # Mapping from the VM kit:
 #   deploy-app.sh  -> Dockerfile (install, prisma generate, build shared + api)
