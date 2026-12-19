@@ -372,6 +372,9 @@ export class StaffService {
       actorName: row.actorEmail ?? row.actor?.fullName ?? "النظام",
       actorKind: row.actorStaffId ? "staff" : row.actorId ? "owner" : "system",
       actorEmail: row.actorEmail,
+      // The address the action came from: part of what makes a disputed reset
+      // checkable rather than a claim.
+      ip: row.ip,
       createdAt: row.createdAt.toISOString(),
       after: row.after,
     }));
