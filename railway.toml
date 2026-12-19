@@ -1,0 +1,22 @@
+# Railway deployment for the Gari Go API (phase-4-merged).
+#
+# Carried in the local checkout that `railway up` uploads, not committed
+# upstream: the repository's deploy kit targets a VM with systemd and Caddy.
+#
+# Mapping from the VM kit:
+#   deploy-app.sh  -> Dockerfile (install, prisma generate, build shared + api)
+#   systemd unit   -> Railway runs the container and restarts it on failure
+#   Caddy          -> Railway's edge terminates TLS and routes to $PORT
+#
+# Migrations and the seed are NOT run here. They are run once against the
+# database, so a redeploy cannot reset the rotated demo password.
+
+[build]
+builder = "DOCKERFILE"
+
+[deploy]
+startCommand = "node services/api/dist/main.js"
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10

@@ -2,6 +2,11 @@
 
 English | [العربية](./DEPLOY-ORACLE-VM.ar.md)
 
+> This kit targets a VM with systemd and Caddy. The same repository also deploys
+> to Railway, where the image is built from the `Dockerfile` and `railway.toml`
+> at the repository root; see [DEPLOY-RAILWAY.md](./DEPLOY-RAILWAY.md). Nothing
+> in this file applies to that host.
+
 This is the shortest honest path from a fresh Oracle VM to an HTTPS API that a
 phone can use. It assumes Ubuntu 22.04 or 24.04, ARM (Ampere A1) or AMD, and no
 domain name yet: an `sslip.io` hostname gives you real HTTPS without buying
