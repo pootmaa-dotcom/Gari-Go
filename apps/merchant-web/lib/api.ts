@@ -87,7 +87,26 @@ export function authHeader(): Record<string, string> {
   return accessToken ? { authorization: `Bearer ${accessToken}` } : {};
 }
 
-async function refreshSession(): Promise<boolean> {
+let inFlightRefresh: Promise<boolean> | null = null;
+
+/**
+ * One refresh at a time.
+ *
+ * A page load fires several requests at once and they all 401 together. Each
+ * one would call /auth/refresh with the same token; the first rotates it and
+ * the rest are rejected as revoked, which used to end the session for no
+ * reason. Every caller now shares a single in-flight refresh.
+ */
+function refreshSession(): Promise<boolean> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = doRefresh().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+async function doRefresh(): Promise<boolean> {
   const token = storedRefreshToken();
   if (!token) return false;
   try {

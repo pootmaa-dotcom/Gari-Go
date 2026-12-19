@@ -39,7 +39,7 @@ export function Shell({ children, title }: { children: ReactNode; title: string 
   useEffect(() => {
     // No tokens means no session, even if the stored merchant name is still
     // there: the name is not what authenticates a request.
-    if (ready && (!session || !hasTokens()) && pathname !== "/login") router.replace("/login");
+    if (ready && (!session || !hasTokens()) && !pathname.startsWith("/login")) router.replace("/login");
   }, [ready, session, pathname, router]);
 
   useEffect(() => {
